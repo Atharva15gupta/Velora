@@ -8,7 +8,11 @@ export const getAnalytics = async (
 ): Promise<any> => {
     try {
         const { workspaceId } = req.params;
-        const days = parseInt(req.query.days as string) || 30;
+        // Clamp to 1-365 days: an unbounded or negative range is slow and meaningless.
+        const requestedDays = parseInt(req.query.days as string, 10);
+        const days = Number.isFinite(requestedDays)
+            ? Math.min(Math.max(requestedDays, 1), 365)
+            : 30;
 
         if (!workspaceId) {
             return res.status(400).json({ error: "Workspace ID is required" });

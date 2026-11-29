@@ -8,7 +8,6 @@ export const getAllConversations = async (
   const { data } = await axiosInstance.get(
     `workspace/${workspaceId}/conversations${statusQuery}`
   );
-  console.log("Fetched Conversations:", data);
   return data;
 };
 
@@ -16,7 +15,6 @@ export const getConversationStatus = async (conversationId: string) => {
   const { data } = await axiosInstance.get(
     `workspace/conversations/${conversationId}/status`
   );
-  console.log("Fetched Conversation Status:", data);
   return data;
 };
 

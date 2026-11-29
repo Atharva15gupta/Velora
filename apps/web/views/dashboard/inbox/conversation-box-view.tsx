@@ -19,7 +19,10 @@ import {
   useDeleteConversation,
   useUpdateConversationStatus,
 } from "@/hooks/useConversation";
-import { updateConversationStatus } from "@/lib/api/conversation";
+import {
+  getConversationStatus,
+  updateConversationStatus,
+} from "@/lib/api/conversation";
 import { ConversationStatusButton } from "@/components/dashboard/inbox/conversation-status-button";
 import { Hint } from "@workspace/ui/components/hint";
 import {
@@ -61,6 +64,8 @@ export const ConversationBoxView = ({
   const [open, setOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const isDeletingRef = useRef(false);
+  // True only while this view itself paused the AI (see the effect below).
+  const pausedByViewRef = useRef(false);
   const queryClient = useQueryClient();
   const router = useTransitionRouter();
   const { workspace } = useWorkspaceStore();
@@ -96,18 +101,34 @@ export const ConversationBoxView = ({
     scrollToBottom();
   }, [messageSignature, isSendingMessage]);
 
+  // While an agent has an *unresolved* chat open, pause the AI by marking it
+  // escalated, and hand it back to the AI on close. Chats that were already
+  // escalated or resolved are left alone, and an explicit status change by the
+  // agent (handleStatusChange) is never undone on close.
   useEffect(() => {
     if (!conversationId) return;
 
-    updateConversationStatus(conversationId, "escalated").catch((error) => {
-      console.error("Failed to pause AI for open conversation:", error);
-    });
-    queryClient.setQueryData(["conversationStatus", conversationId], {
-      status: "escalated",
-    });
+    let cancelled = false;
+    pausedByViewRef.current = false;
+
+    getConversationStatus(conversationId)
+      .then(async ({ status }: { status?: string }) => {
+        if (cancelled || status !== "unresolved") return;
+
+        pausedByViewRef.current = true;
+        queryClient.setQueryData(["conversationStatus", conversationId], {
+          status: "escalated",
+        });
+        await updateConversationStatus(conversationId, "escalated");
+      })
+      .catch((error) => {
+        console.error("Failed to pause AI for open conversation:", error);
+      });
 
     return () => {
-      if (isDeletingRef.current) return;
+      cancelled = true;
+      if (isDeletingRef.current || !pausedByViewRef.current) return;
+      pausedByViewRef.current = false;
 
       updateConversationStatus(conversationId, "unresolved").catch((error) => {
         console.error("Failed to resume AI after closing conversation:", error);
@@ -174,6 +195,9 @@ export const ConversationBoxView = ({
     } else {
       newStatus = "unresolved";
     }
+
+    // The agent chose a status explicitly; don't revert it when the view closes.
+    pausedByViewRef.current = false;
 
     await updateConversationStatusMutation.mutateAsync({
       conversationId,

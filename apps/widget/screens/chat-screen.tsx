@@ -300,6 +300,21 @@ export const ChatScreen = () => {
         pushMessage("assistant", "Thanks — how can we help next?");
       }
     } catch (err) {
+      const status = (err as { response?: { status?: number } } | null)
+        ?.response?.status;
+      if (status === 404 || status === 401) {
+        // Session or conversation is gone: start over from the home screen.
+        setSession({ customerId: null, conversationId: null });
+        setMessages([]);
+        setShowIdentityForm(false);
+        setCurrentScreen("home");
+        return;
+      }
+      if ((status === 400 || status === 429) && err instanceof Error) {
+        // Invalid name/email or rate limited: keep the form open and explain.
+        pushMessage("assistant", err.message);
+        return;
+      }
       console.error("Error identifying customer:", err);
       setCurrentScreen("error");
     }

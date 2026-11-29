@@ -17,19 +17,39 @@
     "CLERK_WEBHOOK_SECRET",
     "RAZORPAY_KEY_ID",
     "RAZORPAY_KEY_SECRET",
-    "RAZORPAY_WEBHOOK_SECRET"
+    "RAZORPAY_WEBHOOK_SECRET",
+    "GOOGLE_API_KEY",
+    "CLERK_PUBLISHABLE_KEY",
+    "DASHBOARD_APP_URL",
+    "RESEND_FROM_EMAIL",
+    "SUPPORT_EMAIL_TO",
+    "WIDGET_SESSION_SECRET",
+    "TRUST_PROXY"
   ],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*"
+      ],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        "dist/**"
+      ]
     },
     "lint": {
-      "dependsOn": ["^lint"]
+      "dependsOn": [
+        "^lint"
+      ]
     },
     "check-types": {
-      "dependsOn": ["^check-types"]
+      "dependsOn": [
+        "^check-types"
+      ]
     },
     "dev": {
       "cache": false,

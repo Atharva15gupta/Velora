@@ -7,6 +7,5 @@ export const getCustomerInfo = async (
   const { data } = await axiosInstance.get(
     `workspace/${workspaceId}/customers/${conversationId}`
   );
-  console.log("API Customer Info Data:", data);
   return data;
 };
