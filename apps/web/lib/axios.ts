@@ -11,23 +11,27 @@ export const axiosInstance = axios.create({
   withCredentials: true,
 });
 
+// Clerk exposes itself on window after initialization.
+const getClerk = () =>
+  (window as unknown as {
+    Clerk?: { session?: { getToken: () => Promise<string | null> } | null };
+  }).Clerk;
+
 // Attach Clerk session token to every request
 axiosInstance.interceptors.request.use(async (config) => {
   if (typeof window !== "undefined") {
     try {
       let retries = 0;
-      // @ts-ignore - Clerk exposes this on window after initialization
-      while (!window.Clerk && retries < 10) {
+      while (!getClerk() && retries < 10) {
         await new Promise((resolve) => setTimeout(resolve, 100));
         retries++;
       }
       
-      // @ts-ignore - Clerk exposes this on window after initialization
-      const token = await window.Clerk?.session?.getToken();
+      const token = await getClerk()?.session?.getToken();
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
-    } catch (e) {
+    } catch {
       // Token fetch failed, proceed without auth header
     }
   }

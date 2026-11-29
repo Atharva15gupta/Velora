@@ -17,7 +17,7 @@ export const ErrorScreen = () => {
         Something went off track
       </h2>
       <p className="mb-4 text-center font-medium text-neutral-600 dark:text-neutral-300">
-        I'll try again for you, tap below.
+        I&apos;ll try again for you, tap below.
       </p>
       <Button
         variant="ghost"

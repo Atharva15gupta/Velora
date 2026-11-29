@@ -38,12 +38,14 @@ export const PricingView = () => {
         throw new Error(result?.error ?? "Could not create subscription");
       }
 
+      // react-razorpay's types only describe one-off orders, not subscriptions.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const options: any = {
         key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!,
         subscription_id: subscriptionId,
         name: "Velora AI",
         description: `${planName} Plan Subscription`,
-        handler: function (response: any) {
+        handler: function () {
           toast.success("Payment successful!");
           // The Get Started page lives at the dashboard root.
           router.push("/dashboard");

@@ -34,7 +34,7 @@ export const useStartConversation = () => {
       firstMessage: string;
     }) => startWidgetConversation(workspaceId, firstMessage),
 
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["last-message"] });
     },
   });
@@ -52,7 +52,7 @@ export const useIdentifyCustomer = () => {
         name?: string;
         email?: string;
         conversationId: string;
-        metadata?: Record<string, any>;
+        metadata?: Record<string, unknown>;
       };
     }) => identifyWidgetCustomer(workspaceId, customerInfo),
   });

@@ -160,7 +160,7 @@ export const ChatScreen = () => {
     }
 
     setShowIdentityForm(historyData.isIdentified === false);
-  }, [historyError, historyErrorDetails, historyData, setCurrentScreen, setSession]);
+  }, [historyError, historyErrorDetails, historyData, historyLoading, setCurrentScreen, setSession]);
 
   const pushMessage = (from: "user" | "assistant", content: string) => {
     setMessages((prev) => [

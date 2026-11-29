@@ -44,7 +44,7 @@ export const SuccessPageView = () => {
             </h2>
 
             <p className="text-white/70 text-xs tracking-tight">
-              Thank you for subscribing. Your account is now active and we're
+              Thank you for subscribing. Your account is now active and we&apos;re
               getting everything ready for you.
             </p>
           </div>

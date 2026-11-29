@@ -6,7 +6,7 @@ const optionalUrl = z
   .refine(
     (value) =>
       value.length === 0 ||
-      /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(?:[\/?#]\S*)?$/i.test(value),
+      /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(?:[/?#]\S*)?$/i.test(value),
     "Enter a valid URL"
   );
 

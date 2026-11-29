@@ -48,6 +48,9 @@ export const WorkspaceSessionSync = () => {
         createWorkspaceMutation.mutate({ name: "My Workspace", website: "" });
       }
     }
+    // Lists the mutation fields it reads rather than the mutation object (a
+    // new object each render); hasAttemptedCreation prevents repeat creates.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clearWorkspace, isError, error, createWorkspaceMutation.isPending, createWorkspaceMutation.isSuccess, createWorkspaceMutation.mutate]);
 
   return null;

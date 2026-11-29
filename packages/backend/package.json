@@ -16,7 +16,6 @@
     "typescript": "6.0.3"
   },
   "dependencies": {
-    "@clerk/clerk-sdk-node": "^5.1.6",
     "@clerk/express": "^2.1.14",
     "@langchain/community": "^1.0.4",
     "@langchain/core": "^1.0.6",
@@ -41,7 +40,6 @@
     "express-rate-limit": "^8.7.5",
     "langchain": "^1.0.6",
     "multer": "^2.0.2",
-    "npm": "^11.6.3",
     "pdfjs-dist": "^5.4.394",
     "pg": "^8.16.3",
     "razorpay": "^2.9.6",

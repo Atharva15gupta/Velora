@@ -1,15 +1,22 @@
 import { Pool } from "pg";
 
+// One shared pool instead of opening (and tearing down) a new pool for every
+// deleted conversation.
+let pool: Pool | null = null;
+
+const getPool = () => {
+  if (!pool) {
+    pool = new Pool({ connectionString: process.env.THREADS_DB_URL, max: 3 });
+  }
+  return pool;
+};
+
 export async function deleteLangGraphThread(threadId: string) {
   if (!threadId) {
     throw new Error("threadId is required to delete LangGraph thread");
   }
 
-  const pool = new Pool({
-    connectionString: process.env.THREADS_DB_URL,
-  });
-
-  const client = await pool.connect();
+  const client = await getPool().connect();
 
   try {
     await client.query("BEGIN");
@@ -32,6 +39,5 @@ export async function deleteLangGraphThread(threadId: string) {
     throw error;
   } finally {
     client.release();
-    await pool.end();
   }
 }

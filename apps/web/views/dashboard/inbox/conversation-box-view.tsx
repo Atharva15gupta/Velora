@@ -214,7 +214,6 @@ export const ConversationBoxView = ({
 
   const isInputEmpty = form.watch("message").trim() === "";
 
-  const loading = true;
 
   return (
     <div className="w-full h-full flex flex-col">

@@ -3,7 +3,7 @@ import { SIDEBAR_ITEMS } from "@/constants/sidebar.constants"
 type NavItem = {
   title: string
   url: string
-  icon?: React.ComponentType<any>
+  icon?: React.ComponentType<React.SVGProps<SVGSVGElement>>
   items?: NavItem[]
 }
 

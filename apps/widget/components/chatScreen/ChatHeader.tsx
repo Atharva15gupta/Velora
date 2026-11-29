@@ -1,4 +1,4 @@
-import { ChevronLeft, Ellipsis, X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import Image from "next/image";
 
 interface ChatHeaderProps {

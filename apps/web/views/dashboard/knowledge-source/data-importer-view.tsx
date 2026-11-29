@@ -181,7 +181,7 @@ export const DataImporterView = () => {
                                 <Button
                                   onClick={() =>
                                     deleteMutation.mutate({
-                                      workspaceId: workspace?.id!,
+                                      workspaceId: workspace?.id ?? "",
                                       resourceId: resource.id,
                                     })
                                   }
@@ -271,7 +271,7 @@ export const DataImporterView = () => {
                           onCheckedChange={(checked) =>
                             toggleMutation.mutate({
                               active: checked as boolean,
-                              workspaceId: workspace?.id!,
+                              workspaceId: workspace?.id ?? "",
                               resourceId: resource.id,
                             })
                           }
