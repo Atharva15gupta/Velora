@@ -2,11 +2,18 @@
 
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useWidgetSessionStore } from "@/store/useWidgetSessionStore";
 
-const getEventsUrl = (workspaceId: string, conversationId: string) => {
+// EventSource can't send custom headers, so the session token goes in the query string.
+const getEventsUrl = (
+  workspaceId: string,
+  conversationId: string,
+  sessionToken: string,
+) => {
   const apiBaseUrl =
     process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080/api/v1";
-  return `${apiBaseUrl}/workspace/${workspaceId}/conversations/${conversationId}/events`;
+  const params = new URLSearchParams({ session: sessionToken });
+  return `${apiBaseUrl}/workspace/${workspaceId}/conversations/${conversationId}/events?${params}`;
 };
 
 export const useConversationEvents = (
@@ -15,6 +22,7 @@ export const useConversationEvents = (
   onDeleted?: () => void,
 ) => {
   const queryClient = useQueryClient();
+  const sessionToken = useWidgetSessionStore((state) => state.sessionToken);
   const onDeletedRef = useRef(onDeleted);
 
   useEffect(() => {
@@ -22,11 +30,12 @@ export const useConversationEvents = (
   }, [onDeleted]);
 
   useEffect(() => {
-    if (!workspaceId || !conversationId) return;
+    if (!workspaceId || !conversationId || !sessionToken) return;
 
-    const events = new EventSource(getEventsUrl(workspaceId, conversationId), {
-      withCredentials: true,
-    });
+    const events = new EventSource(
+      getEventsUrl(workspaceId, conversationId, sessionToken),
+      { withCredentials: true },
+    );
 
     const refreshConversation = () => {
       queryClient.invalidateQueries({
@@ -51,5 +60,5 @@ export const useConversationEvents = (
     return () => {
       events.close();
     };
-  }, [conversationId, queryClient, workspaceId]);
+  }, [conversationId, queryClient, sessionToken, workspaceId]);
 };

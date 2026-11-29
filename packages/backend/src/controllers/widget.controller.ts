@@ -4,6 +4,12 @@ import { getChatbot } from "../config/langgraph";
 import { BaseMessage } from "langchain";
 import { getMetadata } from "../utils/widget/getMetadata";
 import { randomUUID } from "crypto";
+import {
+  WIDGET_SESSION_HEADER,
+  verifyWidgetSessionToken,
+} from "../utils/widget/sessionToken";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const SESSION_DURATION_MS = 48 * 60 * 60 * 1000; // 48 hours in milliseconds
 const SESSION_EXTENSION_MS = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
@@ -18,7 +24,8 @@ const normalizeThemeColor = (value?: string | null) => {
 export const initWidget = async (req: Request, res: Response) => {
   try {
     const workspace = req.workspace!;
-    const customerId = req.query.customerId as string | undefined;
+    const sessionToken = req.headers[WIDGET_SESSION_HEADER];
+    const customerId = verifyWidgetSessionToken(workspace.id, sessionToken);
 
     if (!workspace.id) {
       return res.status(400).json({ message: "Workspace ID is required" });
@@ -47,7 +54,7 @@ export const initWidget = async (req: Request, res: Response) => {
         workspace: workspaceDetails,
         session: {
           active: false,
-          reason: "no_customer",
+          reason: sessionToken ? "invalid_session" : "no_customer",
         },
       });
     }
@@ -97,46 +104,55 @@ export const identifyCustomer = async (req: Request, res: Response) => {
   try {
     const workspace = req.workspace!;
 
-    const { customerId, name, email, conversationId, metadata } = req.body;
-    if (!name || !email) {
+    // The customer comes from the verified widget session, never from the body.
+    const customerId = req.widgetCustomerId!;
+    const { name, email, conversationId, metadata } = req.body;
+
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      !name.trim() ||
+      !email.trim()
+    ) {
       return res.status(400).json({ message: "Name and email are required" });
     }
-
-    if (!customerId) {
-      return res.status(400).json({ message: "Customer ID is required" });
+    if (name.length > 200 || email.length > 320 || !EMAIL_PATTERN.test(email.trim())) {
+      return res.status(400).json({ message: "Please enter a valid name and email" });
+    }
+    if (typeof conversationId !== "string" || !conversationId) {
+      return res.status(400).json({ message: "Conversation ID is required" });
     }
 
-    let customer = await prisma.customer.findFirst({
-      where: {
-        id: customerId,
-        workspaceId: workspace.id,
-      },
-    });
+    const [customer, conversation] = await Promise.all([
+      prisma.customer.findFirst({
+        where: { id: customerId, workspaceId: workspace.id },
+      }),
+      prisma.conversation.findFirst({
+        where: { id: conversationId, workspaceId: workspace.id, customerId },
+      }),
+    ]);
 
-    if (!customer) {
-      return res.status(404).json({ message: "Customer not found" });
+    if (!customer || !conversation) {
+      return res.status(404).json({ message: "Conversation not found" });
     }
 
-    const metadataToUpdate = await getMetadata(req, metadata);
+    const metadataToUpdate = await getMetadata(req, metadata ?? {});
 
     const updatedCustomer = await prisma.customer.update({
       where: { id: customer.id },
       data: {
-        name,
-        email,
+        name: name.trim(),
+        email: email.trim(),
         expiresAt: new Date(Date.now() + SESSION_DURATION_MS),
         metadata: { ...(customer.metadata as object), ...metadataToUpdate },
       },
     });
 
-    const conversation = await prisma.conversation.findUnique({
-      where: { id: conversationId },
-    });
     const chatbot = await getChatbot();
 
     const state = await chatbot.getState({
       configurable: {
-        thread_id: conversation?.threadId,
+        thread_id: conversation.threadId,
       },
     });
 

@@ -55,7 +55,7 @@ export const HomeScreen = () => {
     if (isError) {
       const status = (error as { response?: { status?: number } } | null)
         ?.response?.status;
-      if (status === 404) {
+      if (status === 404 || status === 401) {
         setSession({ customerId: null, conversationId: null });
         return;
       }

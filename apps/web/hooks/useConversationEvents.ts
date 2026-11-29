@@ -1,12 +1,21 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useAuth } from "@clerk/nextjs";
 import { useQueryClient } from "@tanstack/react-query";
 
-const getEventsUrl = (workspaceId: string, conversationId: string) => {
+// EventSource can't send an Authorization header, so the short-lived Clerk
+// session token is passed as a query param (the backend only accepts this on
+// the events stream).
+const getEventsUrl = (
+  workspaceId: string,
+  conversationId: string,
+  authToken: string,
+) => {
   const apiBaseUrl =
     process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080/api/v1";
-  return `${apiBaseUrl}/workspace/${workspaceId}/conversations/${conversationId}/events`;
+  const params = new URLSearchParams({ auth_token: authToken });
+  return `${apiBaseUrl}/workspace/${workspaceId}/conversations/${conversationId}/events?${params}`;
 };
 
 export const useConversationEvents = (
@@ -15,6 +24,8 @@ export const useConversationEvents = (
   onDeleted?: () => void,
 ) => {
   const queryClient = useQueryClient();
+  const { getToken, isSignedIn } = useAuth();
+  const getTokenRef = useRef(getToken);
   const onDeletedRef = useRef(onDeleted);
 
   useEffect(() => {
@@ -22,11 +33,14 @@ export const useConversationEvents = (
   }, [onDeleted]);
 
   useEffect(() => {
-    if (!workspaceId || !conversationId) return;
+    getTokenRef.current = getToken;
+  }, [getToken]);
 
-    const events = new EventSource(getEventsUrl(workspaceId, conversationId), {
-      withCredentials: true,
-    });
+  useEffect(() => {
+    if (!workspaceId || !conversationId || !isSignedIn) return;
+
+    let events: EventSource | null = null;
+    let cancelled = false;
 
     const refreshConversation = () => {
       queryClient.invalidateQueries({
@@ -38,25 +52,38 @@ export const useConversationEvents = (
       });
     };
 
-    events.addEventListener("message", refreshConversation);
-    events.addEventListener("status", refreshConversation);
-    events.addEventListener("deleted", () => {
-      queryClient.removeQueries({
-        queryKey: ["messages", workspaceId, conversationId],
-      });
-      queryClient.removeQueries({
-        queryKey: ["conversationStatus", conversationId],
-      });
-      queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      onDeletedRef.current?.();
-    });
+    const connect = async () => {
+      const token = await getTokenRef.current();
+      if (cancelled || !token) return;
 
-    events.onerror = () => {
-      events.close();
+      events = new EventSource(
+        getEventsUrl(workspaceId, conversationId, token),
+        { withCredentials: true },
+      );
+
+      events.addEventListener("message", refreshConversation);
+      events.addEventListener("status", refreshConversation);
+      events.addEventListener("deleted", () => {
+        queryClient.removeQueries({
+          queryKey: ["messages", workspaceId, conversationId],
+        });
+        queryClient.removeQueries({
+          queryKey: ["conversationStatus", conversationId],
+        });
+        queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        onDeletedRef.current?.();
+      });
+
+      events.onerror = () => {
+        events?.close();
+      };
     };
+
+    void connect();
 
     return () => {
-      events.close();
+      cancelled = true;
+      events?.close();
     };
-  }, [conversationId, queryClient, workspaceId]);
+  }, [conversationId, isSignedIn, queryClient, workspaceId]);
 };

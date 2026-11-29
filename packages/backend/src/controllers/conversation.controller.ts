@@ -8,6 +8,8 @@ import { deleteLangGraphThread } from "../utils/messages/deleteLangGraphThread";
 import { getCustomersCount } from "../utils/subscriptions/getCustomersCount";
 import { PLAN_FEATURES } from "../constants/plans";
 import { publishConversationEvent } from "../services/conversationEvents.service";
+import { createWidgetSessionToken } from "../utils/widget/sessionToken";
+import { MAX_WIDGET_MESSAGE_LENGTH } from "../constants/limits";
 
 const isDefined = <T>(value: T | null | undefined): value is T => value != null;
 
@@ -62,8 +64,14 @@ export const startConversation = async (req: Request, res: Response) => {
 
     const { firstMessage } = req.body;
 
-    if (!firstMessage || firstMessage.trim() === "") {
+    if (typeof firstMessage !== "string" || firstMessage.trim() === "") {
       return res.status(400).json({ message: "First message is required" });
+    }
+
+    if (firstMessage.length > MAX_WIDGET_MESSAGE_LENGTH) {
+      return res.status(400).json({
+        message: `Message is too long (max ${MAX_WIDGET_MESSAGE_LENGTH} characters)`,
+      });
     }
 
     const { count: customersCount, plan } =
@@ -120,6 +128,7 @@ export const startConversation = async (req: Request, res: Response) => {
       response: {
         conversationId: conversation.id,
         customerId: customer.id,
+        sessionToken: createWidgetSessionToken(workspace.id, customer.id),
         threadId,
         type: "need_identity",
         prompt:

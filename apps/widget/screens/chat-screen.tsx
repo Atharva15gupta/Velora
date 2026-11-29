@@ -111,7 +111,7 @@ export const ChatScreen = () => {
       const status = (
         historyErrorDetails as { response?: { status?: number } } | null
       )?.response?.status;
-      if (status === 404) {
+      if (status === 404 || status === 401) {
         setSession({ customerId: null, conversationId: null });
         setCurrentScreen("home");
         return;
@@ -212,6 +212,7 @@ export const ChatScreen = () => {
             setSession({
               customerId: res.customerId ?? null,
               conversationId: res.conversationId ?? null,
+              sessionToken: res.sessionToken ?? null,
             });
           }
 
@@ -247,11 +248,16 @@ export const ChatScreen = () => {
     } catch (error) {
       const status = (error as { response?: { status?: number } } | null)
         ?.response?.status;
-      if (status === 404) {
+      if (status === 404 || status === 401) {
         setSession({ customerId: null, conversationId: null });
         setMessages([]);
         setShowIdentityForm(false);
         setCurrentScreen("home");
+        return;
+      }
+      if ((status === 429 || status === 400) && error instanceof Error) {
+        // Rate limited or message too long: show the server's explanation.
+        pushMessage("assistant", error.message);
         return;
       }
       console.error("Error sending message:", error);

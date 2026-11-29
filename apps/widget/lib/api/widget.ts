@@ -1,14 +1,11 @@
 import { WidgetInitResponse } from "@/types/widget";
 import { axiosInstance } from "../axios";
 
+// The returning customer is identified by the session token header (see lib/axios).
 export const getWidgetInitialization = async (
-  workspaceId: string,
-  customerId?: string
+  workspaceId: string
 ): Promise<WidgetInitResponse> => {
-  const url = customerId
-    ? `/widget/init/${workspaceId}?customerId=${customerId}`
-    : `/widget/init/${workspaceId}`;
-  const { data } = await axiosInstance.get(url);
+  const { data } = await axiosInstance.get(`/widget/init/${workspaceId}`);
   return data;
 };
 

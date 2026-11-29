@@ -74,14 +74,20 @@ export const razorpayWebhook = async (req: Request, res: Response) => {
     return res.status(500).send("Webhook secret missing");
   }
 
-  const signature = req.headers["x-razorpay-signature"] as string;
+  const signature = req.headers["x-razorpay-signature"];
 
   const expectedSignature = crypto
     .createHmac("sha256", secret)
     .update(req.body.toString("utf8"))
     .digest("hex");
 
-  if (expectedSignature !== signature) {
+  // Constant-time comparison so the signature can't be guessed byte by byte.
+  const received = Buffer.from(typeof signature === "string" ? signature : "");
+  const expected = Buffer.from(expectedSignature);
+  if (
+    received.length !== expected.length ||
+    !crypto.timingSafeEqual(received, expected)
+  ) {
     return res.status(400).send("Invalid signature");
   }
 

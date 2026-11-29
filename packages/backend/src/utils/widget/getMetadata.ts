@@ -9,16 +9,41 @@ type AdditionalMetadata = {
   timezoneOffset: number | null;
 };
 
+const GEO_LOOKUP_TIMEOUT_MS = 3000;
+
+const isPublicIp = (ip: string | null): ip is string =>
+  !!ip &&
+  !/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|fc|fd|fe80:|::ffff:(127|10|192\.168)\.)/i.test(ip);
+
+type GeoInfo = {
+  city?: string;
+  country_name?: string;
+  timezone?: string;
+  org?: string;
+};
+
+// Best-effort geo lookup: never blocks identification for more than a few seconds.
+const lookupGeo = async (ip: string | null): Promise<GeoInfo> => {
+  if (!isPublicIp(ip)) return {};
+  try {
+    const res = await fetch(`https://ipapi.co/${encodeURIComponent(ip)}/json/`, {
+      signal: AbortSignal.timeout(GEO_LOOKUP_TIMEOUT_MS),
+    });
+    if (!res.ok) return {};
+    return (await res.json()) as GeoInfo;
+  } catch {
+    return {};
+  }
+};
+
 export const getMetadata = async (
   req: Request,
   metadata: AdditionalMetadata
 ) => {
   try {
-    const forwarded = req.headers["x-forwarded-for"];
-    const ip =
-      typeof forwarded === "string"
-        ? forwarded.split(",")[0]
-        : (req.socket.remoteAddress ?? null);
+    // req.ip honours the app's "trust proxy" setting, so a visitor can't spoof
+    // it with their own X-Forwarded-For header.
+    const ip = req.ip ?? req.socket.remoteAddress ?? null;
 
     const ua = UAParser(req.headers["user-agent"]);
 
@@ -35,8 +60,7 @@ export const getMetadata = async (
       metadata.timezoneOffset ?? 0
     );
 
-    const geoRes = await fetch(`https://ipapi.co/${ip}/json/`);
-    const geo = await geoRes.json();
+    const geo = await lookupGeo(ip);
 
     return {
       ip,

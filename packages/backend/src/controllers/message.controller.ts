@@ -5,6 +5,7 @@ import { HumanMessage, AIMessage, BaseMessage } from "@langchain/core/messages";
 import { simplifyMessage } from "../utils/messages/simplifyMessages";
 import { appendHumanMessage } from "../utils/messages/appendHumanMessage";
 import { publishConversationEvent } from "../services/conversationEvents.service";
+import { MAX_WIDGET_MESSAGE_LENGTH } from "../constants/limits";
 
 const isDefined = <T>(value: T | null | undefined): value is T => value != null;
 const isGreeting = (message: string) =>
@@ -21,8 +22,13 @@ export const createMessage = async (req: Request, res: Response) => {
     if (!conversationId) {
       return res.status(400).json({ message: "Conversation ID is required" });
     }
-    if (!message) {
+    if (typeof message !== "string" || !message.trim()) {
       return res.status(400).json({ message: "Message content is required" });
+    }
+    if (message.length > MAX_WIDGET_MESSAGE_LENGTH) {
+      return res.status(400).json({
+        message: `Message is too long (max ${MAX_WIDGET_MESSAGE_LENGTH} characters)`,
+      });
     }
 
     const conversation = await prisma.conversation.findUnique({

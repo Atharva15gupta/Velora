@@ -17,7 +17,7 @@ export const useWidgetInitialization = (
 ) =>
   useQuery<WidgetInitResponse>({
     queryKey: ["widget-init", workspaceId, customerId ?? null],
-    queryFn: () => getWidgetInitialization(workspaceId, customerId ?? ""),
+    queryFn: () => getWidgetInitialization(workspaceId),
     enabled: !!workspaceId,
     retry: 0,
   });

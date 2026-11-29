@@ -12,12 +12,14 @@ import {
   requireWorkspacePublic,
 } from "../middlewares/requireWorkspace";
 import { verifyAuth } from "../middlewares/auth.middleware";
+import { startConversationLimiter } from "../middlewares/rateLimit";
 
 const route: Router = Router();
 
 // Widget-facing endpoint
 route.post(
   "/:workspaceId/conversations/start",
+  startConversationLimiter,
   requireWorkspacePublic,
   startConversation
 );

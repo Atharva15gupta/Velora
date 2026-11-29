@@ -21,6 +21,13 @@ import { clerkAuth } from "./middlewares/auth.middleware";
 dotenv.config();
 
 const app: Express = express();
+
+// Number of reverse proxies in front of the API (Vercel/Render/Railway/Nginx = 1).
+// Needed so req.ip is the real client IP for rate limiting and geo lookup.
+// Set TRUST_PROXY=0 when the API is exposed directly.
+const trustProxy = Number(process.env.TRUST_PROXY ?? 1);
+app.set("trust proxy", Number.isNaN(trustProxy) ? 1 : trustProxy);
+
 const corsOrigins = (process.env.CORS_ORIGINS ??
   "http://localhost:3000,http://localhost:3001")
   .split(",")
@@ -37,6 +44,21 @@ app.use(
 );
 
 app.use("/api/v1/webhooks", webhookRouter);
+
+// EventSource can't send an Authorization header, so the dashboard passes its
+// short-lived Clerk session token as ?auth_token= on the events stream only.
+app.use((req, _res, next) => {
+  const token = req.query.auth_token;
+  if (
+    req.method === "GET" &&
+    req.path.endsWith("/events") &&
+    typeof token === "string" &&
+    !req.headers.authorization
+  ) {
+    req.headers.authorization = `Bearer ${token}`;
+  }
+  next();
+});
 
 // Clerk auth middleware (parses auth state from Bearer tokens)
 app.use(clerkAuth);

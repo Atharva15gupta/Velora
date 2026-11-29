@@ -11,36 +11,48 @@ import {
   requireWorkspacePublic,
 } from "../middlewares/requireWorkspace";
 import { verifyAuth } from "../middlewares/auth.middleware";
+import {
+  requireDashboardOrWidgetSession,
+  requireWidgetSession,
+} from "../middlewares/requireWidgetSession";
+import {
+  widgetMessageLimiter,
+  widgetReadLimiter,
+} from "../middlewares/rateLimit";
 import { subscribeToConversation } from "../services/conversationEvents.service";
 
 const route: Router = Router();
 
-// Widget-facing endpoints
+// Widget-facing endpoints (require a signed widget session for this conversation)
 route.post(
   "/:workspaceId/conversations/:conversationId/messages/create",
+  widgetMessageLimiter,
   requireWorkspacePublic,
+  requireWidgetSession,
   createMessage
 );
 route.get(
   "/:workspaceId/conversations/:conversationId/messages",
+  widgetReadLimiter,
   requireWorkspacePublic,
+  requireWidgetSession,
   getConversationMessagesWithIdentityCheck
 );
 route.get(
   "/:workspaceId/conversations/:conversationId/messages/last",
+  widgetReadLimiter,
   requireWorkspacePublic,
+  requireWidgetSession,
   getLastMessage
 );
+
+// Live updates: used by both the widget (session token) and the dashboard (Clerk token)
 route.get(
   "/:workspaceId/conversations/:conversationId/events",
+  widgetReadLimiter,
   requireWorkspacePublic,
-  (req, res) => {
-    const { conversationId } = req.params;
-    if (!conversationId) {
-      return res.status(400).json({ message: "Conversation ID is required" });
-    }
-    return subscribeToConversation(conversationId, res);
-  }
+  requireDashboardOrWidgetSession,
+  (req, res) => subscribeToConversation(req.params.conversationId!, res)
 );
 
 // Dashboard/admin endpoints
