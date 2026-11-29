@@ -42,9 +42,9 @@ export const metadata = {
     siteName: "Velora",
     images: [
       {
-        url: `/opengraph.png`,
-        width: 1200,
-        height: 630,
+        url: `/Screenshot.png`,
+        width: 1915,
+        height: 966,
         alt: "Velora",
       },
     ],
@@ -55,7 +55,7 @@ export const metadata = {
     card: "summary_large_image",
     title: "Velora - AI Agent for Customer Support",
     description: "AI Agent that actually understands your business",
-    images: ["/opengraph.png"],
+    images: ["/Screenshot.png"],
     creator: "@velora",
   },
 };

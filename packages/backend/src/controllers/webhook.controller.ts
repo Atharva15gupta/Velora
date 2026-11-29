@@ -110,30 +110,52 @@ export const razorpayWebhook = async (req: Request, res: Response) => {
     
     if (userId && plan) {
       const endsAt = new Date(event.payload.subscription.entity.current_end * 1000);
-      
-      await prisma.subscription.upsert({
-        where: { userId },
-        update: {
-          status: "ACTIVE",
-          endsAt,
-          razorpaySubscriptionId: subscriptionId,
-        },
-        create: {
-          userId,
-          plan: plan === "PRO" ? "PRO" : "STARTER",
-          status: "ACTIVE",
-          razorpaySubscriptionId: subscriptionId,
-          startedAt: new Date(),
-          endsAt,
-        },
-      });
+      const workspacePlan = plan === "PRO" ? "PRO" : "STARTER";
+
+      await prisma.$transaction([
+        prisma.subscription.upsert({
+          where: { userId },
+          update: {
+            plan: workspacePlan,
+            status: "ACTIVE",
+            endsAt,
+            razorpaySubscriptionId: subscriptionId,
+          },
+          create: {
+            userId,
+            plan: workspacePlan,
+            status: "ACTIVE",
+            razorpaySubscriptionId: subscriptionId,
+            startedAt: new Date(),
+            endsAt,
+          },
+        }),
+        // Plan limits are read from the workspace, which is usually created
+        // before the first payment, so keep it in step with the subscription.
+        prisma.workspace.updateMany({
+          where: { userId },
+          data: { plan: workspacePlan },
+        }),
+      ]);
     }
   } else if (event.event === "subscription.halted" || event.event === "subscription.cancelled") {
     const subscriptionId = event.payload.subscription.entity.id;
+    const subscription = await prisma.subscription.findUnique({
+      where: { razorpaySubscriptionId: subscriptionId },
+      select: { userId: true },
+    });
+
     await prisma.subscription.updateMany({
       where: { razorpaySubscriptionId: subscriptionId },
       data: { status: event.event === "subscription.cancelled" ? "CANCELLED" : "PAST_DUE" },
     });
+
+    if (subscription) {
+      await prisma.workspace.updateMany({
+        where: { userId: subscription.userId },
+        data: { plan: "STARTER" },
+      });
+    }
   }
 
   return res.status(200).send("OK");
