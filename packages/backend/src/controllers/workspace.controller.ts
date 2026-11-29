@@ -2,6 +2,7 @@ import { prisma } from "@workspace/db";
 import { Request, Response } from "express";
 import { createCollection } from "../utils/file-processing/createCollection";
 import { getActiveSubscription } from "../utils/subscriptions/getActiveSubscription";
+import { ensureUser } from "../utils/auth/ensureUser";
 
 export const createWorkspace = async (req: Request, res: Response) => {
   try {
@@ -27,6 +28,8 @@ export const createWorkspace = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "You already have a workspace" });
     }
 
+    await ensureUser(userId);
+
     const subscription = await getActiveSubscription(userId);
 
     const newWorkspace = await prisma.workspace.create({
@@ -45,7 +48,11 @@ export const createWorkspace = async (req: Request, res: Response) => {
           brandName: newWorkspace.name,
         },
       });
-      await createCollection(newWorkspace.id);
+      // Non-fatal: the collection is also created lazily on first use
+      // (getWorkspaceVectorStore), so a Qdrant outage shouldn't block sign-up.
+      await createCollection(newWorkspace.id).catch((error) =>
+        console.error("Could not create Qdrant collection for new workspace:", error),
+      );
       return res.status(201).json({
         message: "Workspace created successfully",
         workspace: {

@@ -1,112 +1,15 @@
 "use client";
 
-import {
-  fetchCurrentUser,
-  loginUser,
-  loginWithGoogle,
-  logoutUser,
-  registerUser,
-  updateUser,
-} from "@/lib/api/auth";
+import { updateUser } from "@/lib/api/auth";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { useUserStore } from "@/store/useUserStore";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useClerk, useUser } from "@clerk/nextjs";
 
-export function useSession() {
-  return useQuery({
-    queryKey: ["user"],
-    queryFn: fetchCurrentUser,
-    retry: false,
-    gcTime: 5 * 60 * 1000,
-  });
-}
-
-export const useSignupUser = () => {
-  const queryClient = useQueryClient();
-  const router = useRouter();
-  const setUser = useUserStore((s) => s.setUser);
-  const clearWorkspace = useWorkspaceStore((s) => s.clearWorkspace);
-
-  return useMutation({
-    mutationFn: registerUser,
-    onSuccess: (user) => {
-      clearWorkspace();
-      queryClient.removeQueries({ queryKey: ["workspace"] });
-      setUser({
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-      });
-      queryClient.setQueryData(["user"], user);
-      router.push("/onboarding");
-    },
-    onError: (error) => {
-      toast.error(
-        `Registration error: ${error instanceof Error ? error.message : String(error)}`
-      );
-    },
-  });
-}
-
-export const useLogin = () => {
-  const queryClient = useQueryClient();
-  const router = useRouter();
-  const setUser = useUserStore((s) => s.setUser);
-  const clearWorkspace = useWorkspaceStore((s) => s.clearWorkspace);
-
-  return useMutation({
-    mutationFn: loginUser,
-    onSuccess: (user) => {
-      clearWorkspace();
-      queryClient.removeQueries({ queryKey: ["workspace"] });
-      setUser({
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-      });
-      queryClient.setQueryData(["user"], user);
-      router.push("/dashboard");
-    },
-    onError: (error) => {
-      toast.error(
-        `Login error: ${error instanceof Error ? error.message : String(error)}`
-      );
-    },
-  });
-}
-
-export const useGoogleLoginMutation = () => {
-  const queryClient = useQueryClient();
-  const router = useRouter();
-  const setUser = useUserStore((s) => s.setUser);
-  const clearWorkspace = useWorkspaceStore((s) => s.clearWorkspace);
-
-  return useMutation({
-    mutationFn: loginWithGoogle,
-    onSuccess: (user) => {
-      clearWorkspace();
-      queryClient.removeQueries({ queryKey: ["workspace"] });
-      setUser({
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-      });
-      queryClient.setQueryData(["user"], user);
-      router.push("/dashboard");
-    },
-    onError: (error) => {
-      toast.error(
-        `Google Login error: ${error instanceof Error ? error.message : String(error)}`
-      );
-    },
-  });
-}
+// Sign-in and sign-up are handled by Clerk's hosted components
+// (app/(auth)/sign-in and sign-up), so only logout and profile updates live here.
 
 export const useLogout = () => {
   const router = useRouter();
@@ -152,7 +55,7 @@ export const useUpdateUser = () => {
           firstName: payload.firstName,
           lastName: payload.lastName,
         });
-        
+
         // Return optimistic data since webhook will update the backend
         return {
           id: clerkUser.id,
@@ -161,7 +64,7 @@ export const useUpdateUser = () => {
           email: payload.email || clerkUser.primaryEmailAddress?.emailAddress || "",
         };
       }
-      
+
       // Fallback if Clerk isn't initialized (shouldn't happen)
       return updateUser(payload);
     },

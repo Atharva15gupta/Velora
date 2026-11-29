@@ -2,9 +2,25 @@
 
 import { useWorkspace, useCreateWorkspace } from "@/hooks/useWorkspace";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
+import { useUserStore } from "@/store/useUserStore";
+import { useUser } from "@clerk/nextjs";
 import { useEffect, useRef } from "react";
 
 export const WorkspaceSessionSync = () => {
+  // Keep the user store (header name/email, profile form) in sync with Clerk.
+  const { user: clerkUser } = useUser();
+  const setUser = useUserStore((state) => state.setUser);
+
+  useEffect(() => {
+    if (!clerkUser) return;
+    setUser({
+      id: clerkUser.id,
+      email: clerkUser.primaryEmailAddress?.emailAddress ?? "",
+      firstName: clerkUser.firstName ?? "",
+      lastName: clerkUser.lastName ?? "",
+    });
+  }, [clerkUser, setUser]);
+
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
   const clearWorkspace = useWorkspaceStore((state) => state.clearWorkspace);
   const { data: workspace, isSuccess, isError, error } = useWorkspace();

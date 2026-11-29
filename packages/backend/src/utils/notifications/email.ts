@@ -1,5 +1,8 @@
 import { Resend } from "resend";
 
+const DEFAULT_FROM = "Velora Support <onboarding@resend.dev>";
+let warnedAboutTestSender = false;
+
 type EscalationEmailPayload = {
   to: string;
   customerDisplayName: string;
@@ -27,9 +30,19 @@ export const sendEscalationEmail = async ({
 
   if (!apiKey) {
     console.warn(
-      "Skipping escalation email because RESEND_API_KEY or RESEND_FROM_EMAIL is not configured.",
+      "Skipping escalation email because RESEND_API_KEY is not configured.",
     );
     return;
+  }
+
+  // onboarding@resend.dev only delivers to the Resend account owner's address.
+  // Set RESEND_FROM_EMAIL to a sender on a domain verified in Resend.
+  const from = process.env.RESEND_FROM_EMAIL || DEFAULT_FROM;
+  if (from === DEFAULT_FROM && !warnedAboutTestSender) {
+    console.warn(
+      "RESEND_FROM_EMAIL is not set; using Resend's test sender, which only delivers to your own Resend account email.",
+    );
+    warnedAboutTestSender = true;
   }
 
   const resend = new Resend(apiKey);
@@ -51,7 +64,7 @@ export const sendEscalationEmail = async ({
   `;
 
   const { data, error } = await resend.emails.send({
-    from: "Velora Support <onboarding@resend.dev>",
+    from,
     to: [to],
     subject: "New escalated conversation",
     html,

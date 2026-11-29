@@ -1,3 +1,10 @@
+const CRAWL_TIMEOUT_MS = 60_000;
+const CRAWL_CONCURRENCY = 3;
+
+/**
+ * Fetch a page as markdown through Jina Reader. Returns null when the page
+ * couldn't be read, so error pages never end up in the knowledge base.
+ */
 export const crawlPage = async (url: string) => {
   try {
     const headers: Record<string, string> = {
@@ -10,11 +17,20 @@ export const crawlPage = async (url: string) => {
     }
 
     const encodedUrl = encodeURIComponent(url);
-    const response = await fetch(`https://r.jina.ai/${encodedUrl}`, { headers });
-    const markdown = await response.text();
-    return markdown;
+    const response = await fetch(`https://r.jina.ai/${encodedUrl}`, {
+      headers,
+      signal: AbortSignal.timeout(CRAWL_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      console.error(`Crawl failed for ${url}: HTTP ${response.status}`);
+      return null;
+    }
+
+    const markdown = (await response.text()).trim();
+    return markdown || null;
   } catch (error) {
-    console.error("Error crawling page:", error);
+    console.error(`Error crawling page ${url}:`, error);
     return null;
   }
 };
@@ -25,72 +41,41 @@ type CrawlResultItem = {
 };
 
 type CrawlResult = CrawlResultItem[];
-//   domain: string,
-//   paths?: string[]
-// ): Promise<CrawlResult> => {
-//   const results: CrawlResult = {};
-
-//   const hasProtocol = domain.startsWith("http://") || domain.startsWith("https://");
-//   const baseUrl = hasProtocol ? domain : `https://${domain}`;
-//   const trimmedBaseUrl = baseUrl.replace(/\/+$/, ""); // remove trailing slash
-
-//   const effectivePaths =
-//     paths && paths.length > 0 ? paths : ["/"];
-
-//   const uniquePaths = Array.from(new Set(effectivePaths));
-
-//   for (const path of uniquePaths) {
-//     const normalizedPath =
-//       path === "/" ? "/" : path.startsWith("/") ? path : `/${path}`;
-
-//     const fullUrl =
-//       normalizedPath === "/"
-//         ? trimmedBaseUrl
-//         : `${trimmedBaseUrl}${normalizedPath}`;
-
-//     const content = await crawlPage(fullUrl);
-
-//     if (content) {
-//       results[normalizedPath] = content;
-//     }
-//   }
-
-//   return results;
-// };
 
 export const crawlWebsitePages = async (
   domain: string,
   paths?: string[]
 ): Promise<CrawlResult> => {
-  const pageContentMap: Record<string, string> = {};
-
   const hasProtocol =
     domain.startsWith("http://") || domain.startsWith("https://");
   const baseUrl = hasProtocol ? domain : `https://${domain}`;
   const trimmedBaseUrl = baseUrl.replace(/\/+$/, "");
 
   const allPaths = (paths && paths.length > 0 ? paths : []).concat("/");
-  const uniquePaths = Array.from(new Set(allPaths));
-
-  for (const path of uniquePaths) {
-    const normalizedPath =
-      path === "/" ? "/" : path.startsWith("/") ? path : `/${path}`;
-
-    const fullUrl =
-      normalizedPath === "/"
-        ? trimmedBaseUrl
-        : `${trimmedBaseUrl}${normalizedPath}`;
-
-    const content = await crawlPage(fullUrl);
-
-    if (content) {
-      pageContentMap[normalizedPath] = content;
-    }
-  }
-
-  const result: CrawlResult = Object.entries(pageContentMap).map(
-    ([page, content]) => ({ page, content })
+  const uniquePaths = Array.from(
+    new Set(
+      allPaths.map((path) =>
+        path === "/" ? "/" : path.startsWith("/") ? path : `/${path}`,
+      ),
+    ),
   );
 
-  return result;
+  const results: CrawlResult = [];
+
+  // Crawl a few pages at a time instead of strictly one after another.
+  for (let i = 0; i < uniquePaths.length; i += CRAWL_CONCURRENCY) {
+    const batch = uniquePaths.slice(i, i + CRAWL_CONCURRENCY);
+    const contents = await Promise.all(
+      batch.map((path) =>
+        crawlPage(path === "/" ? trimmedBaseUrl : `${trimmedBaseUrl}${path}`),
+      ),
+    );
+
+    batch.forEach((page, index) => {
+      const content = contents[index];
+      if (content) results.push({ page, content });
+    });
+  }
+
+  return results;
 };

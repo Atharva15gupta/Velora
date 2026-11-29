@@ -97,7 +97,7 @@ importers:
         version: link:../../packages/ui
       axios:
         specifier: ^1.13.1
-        version: 1.13.1(debug@4.4.1)
+        version: 1.13.1(debug@4.4.3)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -192,6 +192,9 @@ importers:
       baseline-browser-mapping:
         specifier: ^2.10.15
         version: 2.10.15
+      eslint:
+        specifier: ^9.32.0
+        version: 9.32.0(jiti@2.5.1)
       typescript:
         specifier: ^5.9.2
         version: 5.9.2
@@ -218,7 +221,7 @@ importers:
         version: link:../../packages/ui
       axios:
         specifier: ^1.13.1
-        version: 1.13.1(debug@4.4.1)
+        version: 1.13.1(debug@4.4.3)
       immer:
         specifier: ^11.0.1
         version: 11.0.1
@@ -268,6 +271,9 @@ importers:
       '@workspace/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config
+      eslint:
+        specifier: ^9.32.0
+        version: 9.32.0(jiti@2.5.1)
       typescript:
         specifier: ^5.9.2
         version: 5.9.2
@@ -387,7 +393,7 @@ importers:
         specifier: ^7.2.0
         version: 7.2.0(typescript@6.0.3)
       typescript:
-        specifier: latest
+        specifier: 6.0.3
         version: 6.0.3
 
   packages/db:
@@ -550,6 +556,9 @@ importers:
       '@workspace/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
+      eslint:
+        specifier: ^9.32.0
+        version: 9.32.0(jiti@2.5.1)
       tailwind-scrollbar:
         specifier: ^4.0.2
         version: 4.0.2(react@19.1.1)(tailwindcss@4.1.11)
@@ -10329,9 +10338,9 @@ snapshots:
     dependencies:
       possible-typed-array-names: 1.1.0
 
-  axios@1.13.1(debug@4.4.1):
+  axios@1.13.1(debug@4.4.3):
     dependencies:
-      follow-redirects: 1.15.11(debug@4.4.1)
+      follow-redirects: 1.15.11(debug@4.4.3)
       form-data: 4.0.4
       proxy-from-env: 1.1.0
     transitivePeerDependencies:
@@ -11446,9 +11455,9 @@ snapshots:
 
   flatted@3.3.3: {}
 
-  follow-redirects@1.15.11(debug@4.4.1):
+  follow-redirects@1.15.11(debug@4.4.3):
     optionalDependencies:
-      debug: 4.4.1
+      debug: 4.4.3
 
   for-each@0.3.5:
     dependencies:
@@ -11822,9 +11831,9 @@ snapshots:
       '@types/debug': 4.1.12
       '@types/node': 18.19.130
       '@types/tough-cookie': 4.0.5
-      axios: 1.13.1(debug@4.4.1)
+      axios: 1.13.1(debug@4.4.3)
       camelcase: 6.3.0
-      debug: 4.4.1
+      debug: 4.4.3
       dotenv: 16.6.1
       extend: 3.0.2
       file-type: 16.5.4
@@ -13487,7 +13496,7 @@ snapshots:
 
   razorpay@2.9.6:
     dependencies:
-      axios: 1.13.1(debug@4.4.1)
+      axios: 1.13.1(debug@4.4.3)
     transitivePeerDependencies:
       - debug
 
@@ -13839,7 +13848,7 @@ snapshots:
 
   retry-axios@2.6.0(axios@1.13.1):
     dependencies:
-      axios: 1.13.1(debug@4.4.1)
+      axios: 1.13.1(debug@4.4.3)
 
   retry@0.13.1: {}
 

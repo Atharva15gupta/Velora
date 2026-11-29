@@ -5,6 +5,7 @@ import { getWorkspaceVectorStore } from "../utils/file-processing/workspaceVecto
 import { Document } from "langchain";
 import { prisma } from "@workspace/db";
 import fs from "fs";
+import { randomUUID } from "crypto";
 import { getQdrantClient } from "../config/qdrant";
 import { crawlWebsitePages } from "../utils/resources/crawlPage";
 import { PLAN_FEATURES } from "../constants/plans";
@@ -359,11 +360,16 @@ export const recrawlWebResource = async (req: Request, res: Response) => {
         .json({ success: false, message: "Recrawl failed: no content" });
     }
 
+    // Tag this crawl so the previous crawl's chunks can be removed only after
+    // the new ones are stored (a failed recrawl keeps the old content).
+    const crawlId = randomUUID();
+
     const docsWithMeta = crawled.map(({ page, content }) => ({
       pageContent: content,
       metadata: {
         workspaceId: workspace.id,
         resourceId,
+        crawlId,
         source: "web",
         url,
         pagePath: page,
@@ -383,17 +389,17 @@ export const recrawlWebResource = async (req: Request, res: Response) => {
         .json({ success: false, message: "Failed to access vector store" });
     }
 
+    await vectorStore.addDocuments(splitDocs);
+
     const client = await getQdrantClient();
     try {
       await client.delete(resource.workspaceId, {
         filter: {
           must: [
-            {
-              key: "metadata.resourceId",
-              match: {
-                value: resourceId,
-              },
-            },
+            { key: "metadata.resourceId", match: { value: resourceId } },
+          ],
+          must_not: [
+            { key: "metadata.crawlId", match: { value: crawlId } },
           ],
         },
       });
@@ -403,11 +409,9 @@ export const recrawlWebResource = async (req: Request, res: Response) => {
       }
     }
 
-    await vectorStore.addDocuments(splitDocs);
-
     await prisma.resource.update({
       where: { id: resourceId },
-      data: { updatedAt: new Date() },
+      data: { updatedAt: new Date(), webContent: crawled },
     });
 
     return res.json({

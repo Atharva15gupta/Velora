@@ -31,8 +31,13 @@ export const PricingView = () => {
         body: JSON.stringify({ plan: planName.toUpperCase(), userId: user.id }),
       });
       
-      const { subscriptionId } = await response.json();
-      
+      const result = await response.json().catch(() => null);
+      const subscriptionId: string | undefined = result?.subscriptionId;
+
+      if (!response.ok || !subscriptionId) {
+        throw new Error(result?.error ?? "Could not create subscription");
+      }
+
       const options: any = {
         key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!,
         subscription_id: subscriptionId,
@@ -40,7 +45,8 @@ export const PricingView = () => {
         description: `${planName} Plan Subscription`,
         handler: function (response: any) {
           toast.success("Payment successful!");
-          router.push("/get-started");
+          // The Get Started page lives at the dashboard root.
+          router.push("/dashboard");
         },
         prefill: {
           name: user.fullName || "",

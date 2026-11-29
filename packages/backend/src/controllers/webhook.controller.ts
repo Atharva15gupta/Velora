@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "@workspace/db";
 import { Webhook } from "svix";
 import crypto from "crypto";
+import { deleteUserData } from "../services/deleteUserData.service";
 
 export const clerkWebhook = async (req: Request, res: Response) => {
   const WEBHOOK_SECRET = process.env.CLERK_WEBHOOK_SECRET;
@@ -61,8 +62,16 @@ export const clerkWebhook = async (req: Request, res: Response) => {
     }
   }
 
-  if (eventType === "user.deleted") {
-    await prisma.user.delete({ where: { id } }).catch(() => {});
+  if (eventType === "user.deleted" && id) {
+    try {
+      // Deleting only the user row failed silently because the workspace
+      // still referenced it; remove the user's data along with it.
+      await deleteUserData(id);
+    } catch (error) {
+      console.error("Failed to delete user data:", error);
+      // Non-2xx so Clerk (Svix) retries the webhook.
+      return res.status(500).json({ error: "Failed to delete user data" });
+    }
   }
 
   return res.status(200).json({ success: true });
