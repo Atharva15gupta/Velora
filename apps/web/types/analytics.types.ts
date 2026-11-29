@@ -24,8 +24,8 @@ export interface AnalyticsData {
         coveragePercent: number;
     };
     supportDemand: {
-        busiestDay: string;
-        busiestHour: string;
+        busiestDay: string | null;
+        busiestHour: string | null;
         avgDailyRequests: number;
     };
     trendData: {

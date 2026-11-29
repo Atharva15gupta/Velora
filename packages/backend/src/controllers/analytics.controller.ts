@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "@workspace/db";
-import { subDays, startOfDay, format, differenceInHours } from "date-fns";
+import { subDays, startOfDay, differenceInHours } from "date-fns";
+import { createZonedParts, resolveTimeZone } from "../utils/analytics/timezone";
 
 export const getAnalytics = async (
     req: Request,
@@ -17,6 +18,9 @@ export const getAnalytics = async (
         if (!workspaceId) {
             return res.status(400).json({ error: "Workspace ID is required" });
         }
+
+        // Bucket hours/days in the dashboard user's time zone, not the server's.
+        const zonedParts = createZonedParts(resolveTimeZone(req.query.tz));
 
         const today = new Date();
         const startDate = startOfDay(subDays(today, days));
@@ -48,6 +52,7 @@ export const getAnalytics = async (
 
         const resolutionTimes: number[] = [];
         const trendMap = new Map<string, number>();
+        const conversationDateKeys = new Map<string, string>();
         const hourMap = new Map<number, number>();
         const dayMap = new Map<number, number>();
         const uniqueCustomers = new Set<string>();
@@ -68,8 +73,8 @@ export const getAnalytics = async (
             customerConversationCount.set(conv.customerId, (customerConversationCount.get(conv.customerId) || 0) + 1);
 
             // Engagement tracking
-            const hour = conv.createdAt.getHours();
-            const day = conv.createdAt.getDay();
+            const { hour, weekday: day, dateKey } = zonedParts(conv.createdAt);
+            conversationDateKeys.set(conv.id, dateKey);
             hourMap.set(hour, (hourMap.get(hour) || 0) + 1);
             dayMap.set(day, (dayMap.get(day) || 0) + 1);
 
@@ -91,7 +96,6 @@ export const getAnalytics = async (
             }
 
             // Trend data
-            const dateKey = format(conv.createdAt, "MMM d");
             trendMap.set(dateKey, (trendMap.get(dateKey) || 0) + 1);
         });
 
@@ -112,14 +116,18 @@ export const getAnalytics = async (
 
         // Formulate Trend Data for charts
         const trendData = [];
+        const countOn = (dateKey: string, status: string) =>
+            currentConversations.filter(
+                (c) => c.status === status && conversationDateKeys.get(c.id) === dateKey,
+            ).length;
         for (let i = days - 1; i >= 0; i--) {
-            const dateKey = format(subDays(today, i), "MMM d");
+            const { dateKey } = zonedParts(subDays(today, i));
             trendData.push({
                 date: dateKey,
                 incidents: trendMap.get(dateKey) || 0,
-                resolved: currentConversations.filter(c => c.status === "resolved" && format(c.createdAt, "MMM d") === dateKey).length,
-                escalated: currentConversations.filter(c => c.status === "escalated" && format(c.createdAt, "MMM d") === dateKey).length,
-                unresolved: currentConversations.filter(c => c.status === "unresolved" && format(c.createdAt, "MMM d") === dateKey).length,
+                resolved: countOn(dateKey, "resolved"),
+                escalated: countOn(dateKey, "escalated"),
+                unresolved: countOn(dateKey, "unresolved"),
             });
         }
 
@@ -184,9 +192,14 @@ export const getAnalytics = async (
         let peakDay = 0; let maxDayCount = 0;
         dayMap.forEach((count, day) => { if (count > maxDayCount) { maxDayCount = count; peakDay = day; } });
 
-        const avgConversationsPerDay = Math.round(totalIncidents / days);
+        // One decimal so low volume (e.g. 10 chats in 30 days) doesn't show as 0.
+        const avgConversationsPerDay = Math.round((totalIncidents / days) * 10) / 10;
         const daysOfWeek = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-        const peakDayName = daysOfWeek[peakDay] || "Unknown";
+        // With no conversations there is no busiest day/hour; don't report
+        // Sunday 0:00 (null makes the dashboard show its "N/A").
+        const hasEngagement = maxHourCount > 0;
+        const peakDayName = hasEngagement ? (daysOfWeek[peakDay] ?? null) : null;
+        const peakHourLabel = hasEngagement ? `${peakHour}:00` : null;
 
         // Resources Knowledge Coverage
         const resources: Array<{ active: boolean; sourceType: string }> =
@@ -223,7 +236,7 @@ export const getAnalytics = async (
             },
             supportDemand: {
                 busiestDay: peakDayName,
-                busiestHour: `${peakHour}:00`,
+                busiestHour: peakHourLabel,
                 avgDailyRequests: avgConversationsPerDay
             },
             trendData,

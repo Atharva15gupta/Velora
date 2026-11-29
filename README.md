@@ -9,14 +9,14 @@ Velora is a production-ready AI support agent that deeply understands your busin
 ![Velora Banner](apps/web/public/Screenshot.png)
 
 ## Features
-- **Flexible Integrations & AI Chat Widget**: Deploy an embeddable, responsive customer support widget across websites and apps (HTML, React, Next.js) with real-time streaming responses.
-- **Product-Trained Knowledge**: Train Velora on your website, docs, and FAQs. Automatically vectorize and ingest business documents via Firecrawl and Jina to deliver accurate, business-aligned responses.
+- **Flexible Integrations & AI Chat Widget**: Deploy an embeddable, responsive customer support widget across websites and apps (HTML, React, Next.js) with live conversation updates.
+- **Product-Trained Knowledge**: Train Velora on your website, docs, and FAQs (PDF, TXT, CSV). Pages are fetched with Jina Reader and documents are embedded into Qdrant to deliver accurate, business-aligned responses.
 - **Context-Aware Support**: LangGraph-powered conversational memory maintains context across messages and follow-ups so users don't have to repeat themselves.
 - **Customer Context Extraction**: Access customer details like email, device, location, and session data directly within conversations for highly personalized AI responses.
 - **AI + Human Workflow**: Automatically resolve routine queries or smoothly escalate them, giving your support team full control directly from a unified dashboard inbox.
 - **Support Analytics**: Track requests, resolutions, escalations, and trends with real-time insights to continuously improve your support performance.
-- **Workspace Administration**: Comprehensive admin controls to manage agent settings, appearance, knowledge bases, and secure authentication (JWT & Google OAuth).
-- **Subscription & Billing**: Built-in pricing, billing tiers, and usage gating via Dodo Payments.
+- **Workspace Administration**: Comprehensive admin controls to manage agent settings, appearance, knowledge bases, and secure authentication (Clerk).
+- **Subscription & Billing**: Built-in pricing, billing tiers, and usage gating via Razorpay subscriptions.
 - **Developer-First Architecture**: Clean monorepo structure (Turborepo) featuring containerized Docker services for rapid deployment and robust local development.
 
 ## Tech Stack
@@ -25,8 +25,9 @@ Velora is a production-ready AI support agent that deeply understands your busin
 |---|---|
 | **Frontend** | Next.js 16 (App Router), React 19, TailwindCSS, shadcn/ui, Zustand, Framer Motion |
 | **Backend** | Node.js, Express, LangChain, LangGraph, Qdrant |
-| **Database** | PostgreSQL (Neon DB), Prisma ORM |
-| **AI Integration** | Gemini API, Jina AI |
+| **Database** | PostgreSQL (Neon DB), Prisma ORM, Qdrant (vector search) |
+| **AI Integration** | Gemini API, Jina Reader |
+| **Auth, Billing & Email** | Clerk, Razorpay, Resend |
 | **DevOps** | Docker, Docker Compose, Turborepo |
 | **Tooling** | TypeScript, ESLint, Prettier, PNPM |
 
@@ -54,8 +55,10 @@ velora/
 - PNPM >= 10.x
 - Docker (optional, but recommended)
 
+You also need a PostgreSQL database (e.g. Neon) and a Qdrant instance (e.g. Qdrant Cloud); they are not part of the Docker stack.
+
 ### Option A: Run with Docker (Recommended)
-The fastest way to spin up the entire stack (Database, Backend, Web, Widget).
+The fastest way to spin up the app services (Backend, Web, Widget).
 
 ```bash
 pnpm run docker:dev
@@ -80,10 +83,12 @@ Environment templates are provided in each application and package. Duplicate th
 
 | Location | Purpose | Key Variables |
 |---|---|---|
-| `apps/web/.env` | Next.js Dashboard | `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `RESEND_API_KEY` |
-| `apps/widget/.env` | Next.js Widget | `NEXT_PUBLIC_API_BASE_URL` |
-| `packages/backend/.env` | API & AI Agent | `DATABASE_URL`, `QDRANT_URL`, `GOOGLE_API_KEY`, `GROQ_API_KEY`, `JWT_SECRET`, `DODO_API_KEY` |
+| `apps/web/.env` | Next.js Dashboard | `NEXT_PUBLIC_API_BASE_URL` (must end in `/api/v1`), `NEXT_PUBLIC_WIDGET_BASE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `SUPPORT_EMAIL_TO` |
+| `apps/widget/.env` | Next.js Widget | `NEXT_PUBLIC_API_BASE_URL` (must end in `/api/v1`) |
+| `packages/backend/.env` | API & AI Agent | `DATABASE_URL`, `THREADS_DB_URL`, `QDRANT_URL`, `QDRANT_API_KEY`, `GOOGLE_API_KEY`, `JINA_API_KEY`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, `RAZORPAY_*`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `DASHBOARD_APP_URL`, `CORS_ORIGINS`, `WIDGET_SESSION_SECRET`, `TRUST_PROXY` |
 | `packages/db/.env` | Prisma ORM | `DATABASE_URL` |
+
+Webhooks to configure: Clerk → `POST /api/v1/webhooks/clerk` (user created/updated/deleted) and Razorpay → `POST /api/v1/webhooks/razorpay` (subscription charged/halted/cancelled).
 
 ## Prisma Database Management
 Manage your PostgreSQL database from the root directory using PNPM filters.
@@ -92,9 +97,18 @@ Manage your PostgreSQL database from the root directory using PNPM filters.
 # Generate the Prisma client after schema changes
 pnpm dlx turbo run db:generate
 
-# Apply pending migrations to the database
+# Create/apply migrations while developing
 pnpm dlx turbo run db:migrate
 
+# Apply pending migrations to a production database (DATABASE_URL set)
+pnpm --filter @workspace/db db:deploy
+```
+
+## Embedding the Widget
+Copy the snippet for your workspace from **Dashboard → Integrations**, or add:
+
+```html
+<script src="https://<your-widget-domain>/widget.js" data-workspace-id="<workspace-id>"></script>
 ```
 
 ## Scripts
@@ -112,7 +126,7 @@ Core commands available from the root `package.json`.
 ## Deployment
 Velora is designed to be highly deployable across modern infrastructure.
 - **Frontend (Web/Widget)**: Optimized for native deployment on Vercel. 
-- **Backend (API)**: Deployable as a Docker container on any VPS, or platforms like Render, Railway, and Fly.io.
+- **Backend (API)**: Deployable as a Docker container on any VPS, or platforms like Render, Railway, and Fly.io. It writes uploads to local disk and keeps live-update connections in memory, so run it as a long-lived server rather than serverless functions.
 - **Database**: Use any managed PostgreSQL provider (e.g., Neon, Supabase, AWS RDS).
 
 ## Contributing

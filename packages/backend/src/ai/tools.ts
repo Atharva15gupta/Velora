@@ -4,6 +4,11 @@ import { getWorkspaceVectorStore } from "../utils/file-processing/workspaceVecto
 import { prisma } from "@workspace/db";
 import { escalateConversation } from "../services/notification.service";
 
+const NOTHING_FOUND =
+  "No relevant information was found in the knowledge base for this question.";
+const SEARCH_UNAVAILABLE =
+  "The knowledge base could not be searched right now. Do not guess: tell the customer you couldn't look this up and offer to connect them with a human support agent.";
+
 export const vectorSearchTool = tool(
   async ({
     query,
@@ -17,30 +22,46 @@ export const vectorSearchTool = tool(
         return "Workspace context is missing, so the knowledge base cannot be searched right now.";
       }
 
-      const vectorStore = await getWorkspaceVectorStore(workspaceId);
-      if (!vectorStore) {
-        return "Vector store not found for the specified workspace.";
-      }
-
       const activeResources = await prisma.resource.findMany({
         where: { workspaceId, active: true },
         select: { id: true },
       });
 
-      const activeIds = new Set(activeResources.map((resource) => resource.id));
+      if (activeResources.length === 0) {
+        return NOTHING_FOUND;
+      }
 
-      const results = await vectorStore.similaritySearch(query, 6);
+      const vectorStore = await getWorkspaceVectorStore(workspaceId);
+      if (!vectorStore) {
+        return SEARCH_UNAVAILABLE;
+      }
 
+      const activeIds = activeResources.map((resource) => resource.id);
+
+      // Filter inside Qdrant so disabled sources never take up the top-k slots
+      // (filtering afterwards could leave no results even when active
+      // sources had relevant content).
+      const results = await vectorStore.similaritySearch(query, 6, {
+        must: [{ key: "metadata.resourceId", match: { any: activeIds } }],
+      });
+
+      const activeIdSet = new Set(activeIds);
       const filtered = results.filter(
-        d => d.metadata?.resourceId && activeIds.has(d.metadata.resourceId)
+        (d) => d.metadata?.resourceId && activeIdSet.has(d.metadata.resourceId)
       );
+
+      if (filtered.length === 0) {
+        return NOTHING_FOUND;
+      }
 
       return filtered
         .map((doc, idx) => `Result ${idx + 1}:\n${doc.pageContent}`)
         .join("\n\n");
     } catch (e: any) {
       console.error("vectorSearchTool error:", e?.message ?? String(e));
-      return "I could not search the knowledge base right now. Please answer based on general knowledge.";
+      // Don't tell the model to fall back on general knowledge: the system
+      // prompt forbids guessing, so steer it to the escalation path instead.
+      return SEARCH_UNAVAILABLE;
     }
   },
   {
