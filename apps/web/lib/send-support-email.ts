@@ -10,7 +10,7 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 // onboarding@resend.dev only delivers to the Resend account owner's address;
 // set RESEND_FROM_EMAIL to a sender on a domain verified in Resend.
 const FROM = process.env.RESEND_FROM_EMAIL || "Velora Support <onboarding@resend.dev>";
-const TO = process.env.SUPPORT_EMAIL_TO || "tryy.shivam@gmail.com";
+const TO = process.env.SUPPORT_EMAIL_TO || "atharvagupta039@gmail.com";
 
 const payloadSchema = z.object({
     type: z.enum(["feature", "bug"]),
