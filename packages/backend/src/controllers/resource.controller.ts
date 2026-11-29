@@ -248,8 +248,16 @@ export const toggleResource = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Active flag required" });
     }
 
+    const existing = await prisma.resource.findFirst({
+      where: { id: resourceId, workspaceId: req.workspace!.id },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ message: "Resource not found" });
+    }
+
     const resource = await prisma.resource.update({
-      where: { id: resourceId },
+      where: { id: existing.id },
       data: { active },
     });
 
@@ -269,8 +277,8 @@ export const deleteResource = async (req: Request, res: Response) => {
   try {
     const { resourceId } = req.params;
 
-    const resource = await prisma.resource.findUnique({
-      where: { id: resourceId },
+    const resource = await prisma.resource.findFirst({
+      where: { id: resourceId, workspaceId: req.workspace!.id },
     });
 
     if (!resource) {
@@ -299,7 +307,7 @@ export const deleteResource = async (req: Request, res: Response) => {
     }
 
     await prisma.resource.delete({
-      where: { id: resourceId },
+      where: { id: resource.id },
     });
 
     return res.json({

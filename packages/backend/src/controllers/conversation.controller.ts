@@ -11,6 +11,14 @@ import { publishConversationEvent } from "../services/conversationEvents.service
 
 const isDefined = <T>(value: T | null | undefined): value is T => value != null;
 
+const CONVERSATION_STATUSES = Object.values(ConversationStatus) as string[];
+
+// Find a conversation only if it belongs to a workspace owned by the signed-in user.
+const findOwnedConversation = (conversationId: string, userId: string) =>
+  prisma.conversation.findFirst({
+    where: { id: conversationId, workspace: { userId } },
+  });
+
 export const createConversation = async (req: Request, res: Response) => {
   try {
     const workspace = req.workspace!;
@@ -206,9 +214,7 @@ export const getConversationStatus = async (req: Request, res: Response) => {
     if (!conversationId) {
       return res.status(400).json({ message: "Conversation ID is required" });
     }
-    const conversation = await prisma.conversation.findUnique({
-      where: { id: conversationId },
-    });
+    const conversation = await findOwnedConversation(conversationId, req.userId!);
     if (!conversation) {
       return res.status(404).json({ message: "Conversation not found" });
     }
@@ -228,12 +234,20 @@ export const updateConversationStatus = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Conversation ID is required" });
     }
 
-    if (!status) {
-      return res.status(400).json({ message: "Status is required" });
+    if (!status || !CONVERSATION_STATUSES.includes(status)) {
+      return res.status(400).json({
+        message: `Status must be one of: ${CONVERSATION_STATUSES.join(", ")}`,
+      });
     }
+
+    const owned = await findOwnedConversation(conversationId, req.userId!);
+    if (!owned) {
+      return res.status(404).json({ message: "Conversation not found" });
+    }
+
     const conversation = await prisma.conversation.update({
-      where: { id: conversationId },
-      data: { status },
+      where: { id: owned.id },
+      data: { status: status as ConversationStatus },
     });
     publishConversationEvent({ type: "status", conversationId, status });
 
@@ -252,9 +266,7 @@ export const deleteConversation = async (req: Request, res: Response) => {
     if (!conversationId) {
       return res.status(400).json({ message: "Conversation ID is required" });
     }
-    const conversation = await prisma.conversation.findUnique({
-      where: { id: conversationId },
-    });
+    const conversation = await findOwnedConversation(conversationId, req.userId!);
 
     if (!conversation) {
       return res.status(404).json({ message: "Conversation not found" });
