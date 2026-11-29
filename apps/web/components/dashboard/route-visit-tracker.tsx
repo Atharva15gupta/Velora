@@ -1,6 +1,7 @@
 "use client";
 
-import { VISITED_ROUTES_STORAGE_KEY } from "@/constants/getStarted.constants";
+import { getVisitedRoutesStorageKey } from "@/constants/getStarted.constants";
+import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
@@ -15,10 +16,14 @@ const normalizePathname = (pathname: string) => {
 
 export const RouteVisitTracker = () => {
   const pathname = usePathname();
+  const workspaceId = useWorkspaceStore((state) => state.workspace?.id);
 
   useEffect(() => {
+    if (!workspaceId) return;
+
+    const storageKey = getVisitedRoutesStorageKey(workspaceId);
     const normalizedPath = normalizePathname(pathname);
-    const saved = localStorage.getItem(VISITED_ROUTES_STORAGE_KEY);
+    const saved = localStorage.getItem(storageKey);
 
     let visited = new Set<string>();
     if (saved) {
@@ -34,12 +39,9 @@ export const RouteVisitTracker = () => {
 
     if (!visited.has(normalizedPath)) {
       visited.add(normalizedPath);
-      localStorage.setItem(
-        VISITED_ROUTES_STORAGE_KEY,
-        JSON.stringify(Array.from(visited))
-      );
+      localStorage.setItem(storageKey, JSON.stringify(Array.from(visited)));
     }
-  }, [pathname]);
+  }, [pathname, workspaceId]);
 
   return null;
 };

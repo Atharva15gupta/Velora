@@ -1,20 +1,37 @@
 "use client";
 
 import {
+  getVisitedRoutesStorageKey,
   steps,
-  VISITED_ROUTES_STORAGE_KEY,
 } from "@/constants/getStarted.constants";
+import { useSetupStatus } from "@/hooks/useWorkspace";
+import { useWorkspaceStore } from "@/store/useWorkspaceStore";
+import type { SetupStatus, Step } from "@/types/getSarted.types";
 import { Button } from "@workspace/ui/components/button";
 import { IconRocket } from "@workspace/ui/components/icons";
 import { CircleCheckBig, CircleDashed } from "lucide-react";
 import { Link } from "next-view-transitions";
 import { useEffect, useMemo, useState } from "react";
 
+// A step is done when the backend's setup status says so, or — for steps
+// with no data to check — when its page has been opened in this workspace.
+const isStepComplete = (
+  step: Step,
+  setupStatus: SetupStatus | undefined,
+  visitedRoutes: Set<string>,
+) =>
+  typeof step.completedBy === "string"
+    ? Boolean(setupStatus?.[step.completedBy])
+    : visitedRoutes.has(step.completedBy.visitedRoute);
+
 export const GetStartedView = () => {
   const [visitedRoutes, setVisitedRoutes] = useState<string[]>([]);
+  const workspaceId = useWorkspaceStore((state) => state.workspace?.id);
+  const { data: setupStatus } = useSetupStatus(workspaceId);
 
   useEffect(() => {
-    const saved = localStorage.getItem(VISITED_ROUTES_STORAGE_KEY);
+    if (!workspaceId) return;
+    const saved = localStorage.getItem(getVisitedRoutesStorageKey(workspaceId));
     if (!saved) return;
 
     try {
@@ -25,7 +42,7 @@ export const GetStartedView = () => {
     } catch {
       setVisitedRoutes([]);
     }
-  }, []);
+  }, [workspaceId]);
 
   const visitedRouteSet = useMemo(
     () => new Set(visitedRoutes),
@@ -33,7 +50,7 @@ export const GetStartedView = () => {
   );
 
   const completedCount = steps.filter((step) =>
-    step.requiredRoutes.every((route) => visitedRouteSet.has(route)),
+    isStepComplete(step, setupStatus, visitedRouteSet),
   ).length;
   const completionPercentage = Math.round(
     (completedCount / steps.length) * 100,
@@ -74,8 +91,10 @@ export const GetStartedView = () => {
         <section className="bg-neutral-300/20 rounded-2xl w-6xl p-4">
           <div className="flex flex-col gap-4">
             {steps.map((step, index) => {
-              const isCompleted = step.requiredRoutes.every((route) =>
-                visitedRouteSet.has(route),
+              const isCompleted = isStepComplete(
+                step,
+                setupStatus,
+                visitedRouteSet,
               );
               return (
                 <article

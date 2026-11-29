@@ -1,6 +1,10 @@
 import { Step } from "@/types/getSarted.types";
 
-export const VISITED_ROUTES_STORAGE_KEY = "velora:dashboard:visited-routes";
+const VISITED_ROUTES_STORAGE_PREFIX = "velora:dashboard:visited-routes";
+
+// Scoped per workspace so another account on the same browser starts fresh.
+export const getVisitedRoutesStorageKey = (workspaceId: string) =>
+  `${VISITED_ROUTES_STORAGE_PREFIX}:${workspaceId}`;
 
 export const steps: Step[] = [
   {
@@ -12,7 +16,7 @@ export const steps: Step[] = [
       "Upload FAQs, help guides, PDFs, and internal docs",
       "Keep your knowledge base updated anytime",
     ],
-    requiredRoutes: ["/dashboard/knowledge-base/web-content", "/dashboard/knowledge-base/data-importer"],
+    completedBy: "knowledgeSourcesAdded",
     actions: [
       { label: "Add Website URL", href: "/dashboard/knowledge-base/web-content" },
       { label: "Upload Documents", href: "/dashboard/knowledge-base/data-importer" },
@@ -28,7 +32,7 @@ export const steps: Step[] = [
       "Match colors and tone to your product",
       "Configure identity collection preferences",
     ],
-    requiredRoutes: ["/dashboard/agent"],
+    completedBy: "widgetCustomized",
     actions: [{ label: "Customize Widget", href: "/dashboard/agent" }],
   },
   {
@@ -40,7 +44,7 @@ export const steps: Step[] = [
       "Paste it into your website's <head>",
       "Deploy",
     ],
-    requiredRoutes: ["/dashboard/integrations"],
+    completedBy: "widgetInstalled",
     actions: [{ label: "View Install Steps", href: "/dashboard/integrations" }],
   },
   {
@@ -53,7 +57,7 @@ export const steps: Step[] = [
       "Escalate to human support if needed",
       "Store and organize all conversations in your inbox",
     ],
-    requiredRoutes: ["/dashboard/inbox"],
+    completedBy: "conversationsReceived",
     actions: [{ label: "Open Inbox", href: "/dashboard/inbox" }],
   },
   {
@@ -64,24 +68,9 @@ export const steps: Step[] = [
       "Monitor unresolved, escalated, and resolved statuses",
       "Track engagement and optimize your knowledge base over time",
     ],
-    requiredRoutes: ["/dashboard/analytics"],
+    completedBy: { visitedRoute: "/dashboard/analytics" },
     actions: [
       { label: "Open Analytics", href: "/dashboard/analytics" },
     ],
   },
-  // {
-  //   id: "insights",
-  //   title: "Track Visitors & Analytics",
-  //   description: "Understand how customers interact with your support.",
-  //   points: [
-  //     "View visitor details and session metadata",
-  //     "Monitor unresolved, escalated, and resolved statuses",
-  //     "Track engagement and optimize your knowledge base over time",
-  //   ],
-  //   requiredRoutes: ["/visitors", "/analytics"],
-  //   actions: [
-  //     { label: "Open Visitors", href: "/visitors" },
-  //     { label: "Open Analytics", href: "/analytics" },
-  //   ],
-  // },
 ];

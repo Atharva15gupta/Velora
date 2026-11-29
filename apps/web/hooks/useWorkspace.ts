@@ -1,6 +1,11 @@
 "use client";
 
-import { createWorkspace, fetchWorkspace, updateWorkspace } from "@/lib/api/workspace";
+import {
+  createWorkspace,
+  fetchSetupStatus,
+  fetchWorkspace,
+  updateWorkspace,
+} from "@/lib/api/workspace";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -62,5 +67,15 @@ export const useUpdateWorkspace = () => {
     onError: (error) => {
       toast.error(`Failed to update workspace: ${error instanceof Error ? error.message : String(error)}`);
     },
+  });
+};
+
+/** Real setup progress for the Get Started checklist. */
+export const useSetupStatus = (workspaceId?: string) => {
+  return useQuery({
+    queryKey: ["setup-status", workspaceId],
+    queryFn: () => fetchSetupStatus(workspaceId!),
+    enabled: !!workspaceId,
+    retry: false,
   });
 };

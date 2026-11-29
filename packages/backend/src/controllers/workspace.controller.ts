@@ -148,3 +148,52 @@ export const updateWorkspace = async (req: Request, res: Response) => {
   }
 };
 
+
+// Saving widget settings bumps updatedAt; a fresh workspace's settings row
+// has createdAt ≈ updatedAt.
+const WIDGET_CUSTOMIZED_THRESHOLD_MS = 5000;
+
+/**
+ * Which Get Started steps are actually done for this workspace, based on real
+ * data rather than which dashboard pages were opened.
+ */
+export const getSetupStatus = async (req: Request, res: Response) => {
+  try {
+    const workspace = req.workspace!;
+
+    const [resourceCount, widgetSettings, conversation, identifiedConversation] =
+      await Promise.all([
+        prisma.resource.count({ where: { workspaceId: workspace.id } }),
+        prisma.widgetSettings.findUnique({
+          where: { workspaceId: workspace.id },
+          select: { createdAt: true, updatedAt: true },
+        }),
+        prisma.conversation.findFirst({
+          where: { workspaceId: workspace.id },
+          select: { id: true },
+        }),
+        prisma.conversation.findFirst({
+          where: {
+            workspaceId: workspace.id,
+            customer: { name: { not: null }, email: { not: null } },
+          },
+          select: { id: true },
+        }),
+      ]);
+
+    return res.status(200).json({
+      knowledgeSourcesAdded: resourceCount > 0,
+      widgetCustomized:
+        !!widgetSettings &&
+        widgetSettings.updatedAt.getTime() - widgetSettings.createdAt.getTime() >
+          WIDGET_CUSTOMIZED_THRESHOLD_MS,
+      // The widget is the only way conversations get created, so the first
+      // one means it's installed somewhere.
+      widgetInstalled: !!conversation,
+      conversationsReceived: !!identifiedConversation,
+    });
+  } catch (error) {
+    console.error("Error getting setup status:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+};
