@@ -30,6 +30,9 @@ jobs:
       - name: Build database package and backend
         run: pnpm build:backend
 
+      - name: Backend tests
+        run: pnpm --filter @workspace/backend test
+
       - name: Type-check dashboard and widget
         run: |
           pnpm --filter @workspace/web exec tsc --noEmit
