@@ -34,7 +34,8 @@ export const WorkspaceTab = () => {
 
     const onSubmit = (values: WorkspaceSettingsFormValues) => {
         updateMutation.mutate(
-            { name: values.name, website: values.website || undefined },
+            // Send "" (not undefined) so clearing the field clears the website.
+            { name: values.name, website: values.website ?? "" },
             {
                 onSuccess: () => {
                     toast.success("Workspace updated successfully.");

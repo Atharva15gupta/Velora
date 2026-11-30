@@ -123,6 +123,9 @@ import { closeIcon, getLogoIcon } from './icons';
   function buildWidgetUrl(): string {
     const params = new URLSearchParams();
     params.append('workspaceId', workspaceId!);
+    // The iframe can't see the host page's URL, so pass it along (shown to
+    // agents as the customer's current page).
+    params.append('pageUrl', window.location.href.slice(0, 1000));
     return `${EMBED_CONFIG.WIDGET_URL}?${params.toString()}`;
   }
   

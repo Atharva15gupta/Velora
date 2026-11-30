@@ -61,7 +61,8 @@ export const useUpdateUser = () => {
           id: clerkUser.id,
           firstName: payload.firstName,
           lastName: payload.lastName,
-          email: payload.email || clerkUser.primaryEmailAddress?.emailAddress || "",
+          // Email changes need Clerk's verification flow, so keep the real one.
+          email: clerkUser.primaryEmailAddress?.emailAddress || payload.email || "",
         };
       }
 

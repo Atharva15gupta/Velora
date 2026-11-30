@@ -102,6 +102,9 @@ export const ProfileTab = () => {
                                         {...field}
                                         id={field.name}
                                         type="email"
+                                        // Email is managed by Clerk (changing it needs verification).
+                                        readOnly
+                                        title="Your sign-in email can't be changed here."
                                         aria-invalid={fieldState.invalid}
                                         className="border border-neutral-300 bg-white px-3 shadow-none"
                                         placeholder="john@example.com"

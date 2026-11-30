@@ -34,7 +34,6 @@ const footerGroups = [
     links: [
       { label: "Github", href: "https://github.com/Atharva15gupta/Velora" },
       { label: "LinkedIn", href: "https://www.linkedin.com/in/atharva-gupta-71a016274/" },
-      { label: "X.com", href: "https://github.com/Atharva15gupta/Velora" },
     ],
   },
 ] as const;

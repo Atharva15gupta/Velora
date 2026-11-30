@@ -376,7 +376,12 @@ export const ChatScreen = () => {
           conversationId,
           metadata: {
             language: navigator.language,
-            currentUrl: window.location.href,
+            // The page the customer is on (passed by the embed script); the
+            // widget itself runs in an iframe on a different URL.
+            currentUrl:
+              new URLSearchParams(window.location.search).get("pageUrl") ||
+              document.referrer ||
+              window.location.href,
             timezone,
             timezoneOffset,
           },
