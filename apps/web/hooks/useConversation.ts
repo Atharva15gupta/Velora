@@ -4,14 +4,27 @@ import {
   getConversationStatus,
   updateConversationStatus,
 } from "@/lib/api/conversation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useTransitionRouter } from "next-view-transitions";
 import { toast } from "sonner";
 
+type ConversationsPage = Awaited<ReturnType<typeof getAllConversations>>;
+
+/** Conversations for the inbox, fetched a page at a time as the list scrolls. */
 export const useGetConversations = (workspaceId: string, status: string) => {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["conversations", workspaceId, status],
-    queryFn: () => getAllConversations(workspaceId, status),
+    queryFn: ({ pageParam }) =>
+      getAllConversations(workspaceId, status, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage: ConversationsPage) =>
+      lastPage.nextCursor ?? undefined,
     enabled: !!workspaceId,
     retry: false,
     gcTime: 5 * 60 * 1000,
@@ -56,23 +69,20 @@ export const useDeleteConversation = () => {
   return useMutation({
     mutationFn: (conversationId: string) => deleteConversation(conversationId),
     onSuccess: (_data, conversationId) => {
-      queryClient.setQueriesData(
+      // Drop the deleted conversation from every cached inbox page.
+      queryClient.setQueriesData<InfiniteData<ConversationsPage>>(
         { queryKey: ["conversations"] },
-        (oldData: unknown) => {
-          if (
-            !oldData ||
-            typeof oldData !== "object" ||
-            !("conversations" in oldData)
-          ) {
-            return oldData;
-          }
-
-          const data = oldData as { conversations?: { id: string }[] };
+        (oldData) => {
+          if (!oldData?.pages) return oldData;
           return {
-            ...data,
-            conversations: data.conversations?.filter(
-              (conversation) => conversation.id !== conversationId,
-            ),
+            ...oldData,
+            pages: oldData.pages.map((page) => ({
+              ...page,
+              conversations: page.conversations.filter(
+                (conversation) =>
+                  (conversation as { id?: string }).id !== conversationId,
+              ),
+            })),
           };
         },
       );

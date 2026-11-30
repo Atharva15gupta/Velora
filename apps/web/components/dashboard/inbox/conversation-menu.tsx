@@ -10,7 +10,7 @@ import {
 } from "@workspace/ui/components/select";
 import { useGetConversations } from "@/hooks/useConversation";
 import { useWorkspaceStore } from "@/store/useWorkspaceStore";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatTime } from "@/lib/formatTime";
 import { Link } from "next-view-transitions";
 import { usePathname } from "next/navigation";
@@ -43,12 +43,25 @@ export interface ConversationItems {
 export const ConversationMenu = () => {
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const { workspace } = useWorkspaceStore();
-  const { data, isLoading } = useGetConversations(
-    workspace?.id ?? "",
-    selectedStatus
-  );
+  const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useGetConversations(workspace?.id ?? "", selectedStatus);
   const pathname = usePathname();
-  const conversations: ConversationItems[] = data?.conversations ?? [];
+  const conversations = (data?.pages.flatMap((page) => page.conversations) ??
+    []) as ConversationItems[];
+
+  // Load the next page when the end of the list scrolls into view.
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || !hasNextPage) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting && !isFetchingNextPage) {
+        fetchNextPage();
+      }
+    });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, conversations.length]);
 
   return (
     <div className="flex flex-col h-full w-full">
@@ -174,6 +187,8 @@ export const ConversationMenu = () => {
         ) : (
           <EmptyConversations />
         )}
+        {hasNextPage && <div ref={loadMoreRef} className="h-px shrink-0" />}
+        {isFetchingNextPage && <ConversationSkeleton />}
       </div>
     </div>
   );

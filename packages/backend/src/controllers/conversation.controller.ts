@@ -15,6 +15,9 @@ const isDefined = <T>(value: T | null | undefined): value is T => value != null;
 
 const CONVERSATION_STATUSES = Object.values(ConversationStatus) as string[];
 
+const DEFAULT_CONVERSATIONS_PAGE = 20;
+const MAX_CONVERSATIONS_PAGE = 50;
+
 // Find a conversation only if it belongs to a workspace owned by the signed-in user.
 const findOwnedConversation = (conversationId: string, userId: string) =>
   prisma.conversation.findFirst({
@@ -158,7 +161,18 @@ export const getConversations = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Invalid status filter" });
     }
 
-    const conversations = await prisma.conversation.findMany({
+    // Cursor pagination: each page loads at most `limit` chat histories
+    // (previously every conversation's full history was loaded at once).
+    const requestedLimit = parseInt(req.query.limit as string, 10);
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(Math.max(requestedLimit, 1), MAX_CONVERSATIONS_PAGE)
+      : DEFAULT_CONVERSATIONS_PAGE;
+    const cursor =
+      typeof req.query.cursor === "string" && req.query.cursor
+        ? req.query.cursor
+        : undefined;
+
+    const page = await prisma.conversation.findMany({
       where: {
         workspaceId: workspace.id,
         ...(status ? { status: status as ConversationStatus } : {}),
@@ -169,10 +183,15 @@ export const getConversations = async (req: Request, res: Response) => {
       include: {
         customer: true,
       },
-      orderBy: {
-        updatedAt: "desc",
-      },
+      // id breaks ties so the order (and the cursor) is stable.
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
+
+    const hasMore = page.length > limit;
+    const conversations = hasMore ? page.slice(0, limit) : page;
+    const nextCursor = hasMore ? conversations[conversations.length - 1]?.id ?? null : null;
 
     const chatbot = await getChatbot();
 
@@ -210,7 +229,7 @@ export const getConversations = async (req: Request, res: Response) => {
 
     return res
       .status(200)
-      .json({ conversations: conversationsWithLastMessage });
+      .json({ conversations: conversationsWithLastMessage, nextCursor });
   } catch (error) {
     console.error("Error getting conversations:", error);
     return res.status(500).json({ message: "Internal server error" });
