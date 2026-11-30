@@ -48,8 +48,11 @@ axiosInstance.interceptors.response.use(
     return response;
   },
   (error: AxiosError) => {
+    // Most endpoints send { message }, the subscription endpoints { error }.
+    const data = error.response?.data as { message?: string; error?: unknown } | undefined;
     const errorMessage =
-      (error.response?.data as { message?: string })?.message ||
+      data?.message ||
+      (typeof data?.error === "string" ? data.error : undefined) ||
       error.message ||
       "An unknown network error occurred.";
     return Promise.reject(new Error(errorMessage));

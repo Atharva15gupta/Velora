@@ -10,13 +10,18 @@ import { toast } from "sonner";
 
 export const PricingView = () => {
   const router = useRouter();
-  const { Razorpay } = useRazorpay();
+  const { Razorpay, isLoading: isRazorpayLoading } = useRazorpay();
   const { user } = useUser();
   const { getToken } = useAuth();
 
   const handleSubscribe = async (planName: string) => {
     if (!user) {
       router.push("/sign-up");
+      return;
+    }
+
+    if (isRazorpayLoading || !Razorpay) {
+      toast.error("Payments are still loading. Please try again in a moment.");
       return;
     }
 
@@ -46,9 +51,8 @@ export const PricingView = () => {
         name: "Velora AI",
         description: `${planName} Plan Subscription`,
         handler: function () {
-          toast.success("Payment successful!");
-          // The Get Started page lives at the dashboard root.
-          router.push("/dashboard");
+          // Confirmation page, then on to the dashboard.
+          router.push("/dashboard/billing/success");
         },
         prefill: {
           name: user.fullName || "",
@@ -60,10 +64,17 @@ export const PricingView = () => {
       };
 
       const rzp = new Razorpay(options);
+      rzp.on("payment.failed", () => {
+        router.push("/dashboard/billing/cancel");
+      });
       rzp.open();
     } catch (error) {
       console.error(error);
-      toast.error("Checkout failed. Please try again.");
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : "Checkout failed. Please try again.",
+      );
     }
   };
 

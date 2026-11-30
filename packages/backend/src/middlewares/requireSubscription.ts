@@ -1,5 +1,5 @@
-import { prisma } from "@workspace/db";
 import { NextFunction, Request, Response } from "express";
+import { getActiveSubscription } from "../utils/subscriptions/getActiveSubscription";
 
 interface Subscription {
   id: string;
@@ -26,14 +26,7 @@ export const requireActiveSubscription = async (
   next: NextFunction
 ) => {
   try {
-    const userId = req.userId!;
-    const subscription = await prisma.subscription.findFirst({
-      where: {
-        userId,
-        status: "ACTIVE",
-        endsAt: { gt: new Date() },
-      },
-    });
+    const subscription = await getActiveSubscription(req.userId!);
 
     if (!subscription) {
       return res.status(403).json({

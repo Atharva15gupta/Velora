@@ -1,32 +1,57 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { axiosInstance } from "@/lib/axios";
+import { useQueryClient } from "@tanstack/react-query";
+import { getSubscriptionDetails } from "@/lib/api/subscription";
 import { Loader2, ArrowRight, CircleCheckBig, Check } from "lucide-react";
 import { Button } from "@workspace/ui/components/button";
 import { useRouter } from "next/navigation";
 
 export const SuccessPageView = () => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [isSyncing, setIsSyncing] = useState(true);
+  // True if Razorpay's confirmation hadn't arrived yet when we stopped waiting.
+  const [isDelayed, setIsDelayed] = useState(false);
 
+  // The subscription is recorded when Razorpay's webhook reaches the backend,
+  // which can take a few seconds after checkout. Wait for it (up to ~30s).
   useEffect(() => {
-    const sync = async () => {
-      try {
-        await axiosInstance.post("/subscription/sync-subscription");
-        setIsSyncing(false);
+    let cancelled = false;
+    let redirectTimer: ReturnType<typeof setTimeout> | undefined;
 
-        setTimeout(() => {
-          router.replace("/dashboard");
-        }, 2000);
-      } catch (err) {
-        console.error("Failed to sync session", err);
-        router.replace("/pricing");
+    const sync = async () => {
+      for (let attempt = 0; attempt < 15 && !cancelled; attempt++) {
+        try {
+          const subscription = await getSubscriptionDetails();
+          const isActive =
+            !!subscription &&
+            subscription.status === "ACTIVE" &&
+            new Date(subscription.endsAt).getTime() > Date.now();
+          if (isActive) {
+            queryClient.setQueryData(["subscription"], subscription);
+            if (cancelled) return;
+            setIsSyncing(false);
+            redirectTimer = setTimeout(() => router.replace("/dashboard"), 2000);
+            return;
+          }
+        } catch (err) {
+          console.error("Failed to check subscription", err);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2000));
       }
+      if (cancelled) return;
+      queryClient.invalidateQueries({ queryKey: ["subscription"] });
+      setIsDelayed(true);
+      setIsSyncing(false);
     };
 
     sync();
-  }, [router]);
+    return () => {
+      cancelled = true;
+      if (redirectTimer) clearTimeout(redirectTimer);
+    };
+  }, [router, queryClient]);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-neutral-50 p-4">
@@ -57,7 +82,11 @@ export const SuccessPageView = () => {
                 <Check className="size-4 text-[#406AAF]" strokeWidth={3.5} />
               )}
               <span className={`text-sm text-neutral-600 font-medium tracking-tight ${isSyncing ? " animate-pulse" : "text-[#406AAF]"}`}>
-                {isSyncing ? "Syncing subscription..." : "Subscription synced"}
+                {isSyncing
+                  ? "Syncing subscription..."
+                  : isDelayed
+                    ? "Payment received. Your plan will appear shortly."
+                    : "Subscription synced"}
               </span>
             </div>
 
