@@ -20,6 +20,11 @@ import {
 } from "@/components/chatScreen/IdentityForm";
 import { ChatInput, ChatInputData } from "@/components/chatScreen/ChatInput";
 import { useConversationEvents } from "@/hooks/useConversationEvents";
+import {
+  streamMessage,
+  StreamingUnavailableError,
+} from "@/lib/api/widget";
+import { useQueryClient } from "@tanstack/react-query";
 
 interface ChatMessage {
   from: "user" | "assistant";
@@ -53,8 +58,19 @@ export const ChatScreen = () => {
   const sendMessageMutation = useSendMessage();
   const identifyCustomerMutation = useIdentifyCustomer();
 
+  const queryClient = useQueryClient();
+  // "waiting": request sent, no text yet (show the typing indicator);
+  // "streaming": the reply is arriving in its bubble.
+  const [streamPhase, setStreamPhase] = useState<"idle" | "waiting" | "streaming">("idle");
+
   const isSendingMessage =
-    startConversationMutation.isPending || sendMessageMutation.isPending;
+    startConversationMutation.isPending ||
+    sendMessageMutation.isPending ||
+    streamPhase !== "idle";
+  const showTypingIndicator =
+    startConversationMutation.isPending ||
+    sendMessageMutation.isPending ||
+    streamPhase === "waiting";
   const isIdentifying = identifyCustomerMutation.isPending;
   const messageSignature = getMessageSignature(messages);
   const timezoneOffset = new Date().getTimezoneOffset();
@@ -169,6 +185,85 @@ export const ChatScreen = () => {
     ]);
   };
 
+  /**
+   * Send a message and show the AI's reply as it's written. Falls back to the
+   * regular request (and the typing animation) if streaming isn't available.
+   */
+  const sendAndStreamReply = async (
+    workspaceId: string,
+    activeConversationId: string,
+    text: string,
+  ): Promise<{ status?: string; reply?: string | null; streamed?: boolean }> => {
+    const bubbleId = `temp-stream-${Date.now()}`;
+    let bubbleShown = false;
+    setStreamPhase("waiting");
+
+    try {
+      const result = await streamMessage(
+        workspaceId,
+        activeConversationId,
+        text,
+        (token) => {
+          if (!bubbleShown) {
+            bubbleShown = true;
+            setStreamPhase("streaming");
+            setMessages((prev) => [
+              ...prev,
+              { from: "assistant", content: token, id: bubbleId },
+            ]);
+            return;
+          }
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === bubbleId ? { ...m, content: m.content + token } : m,
+            ),
+          );
+        },
+      );
+
+      if (result.status === "ok") {
+        // Show the final saved reply (it can differ from the streamed text if
+        // the AI wrote something before looking things up). If the refreshed
+        // history already shows it, drop the streamed bubble instead.
+        setMessages((prev) => {
+          const alreadyShown = prev.some(
+            (m) =>
+              !m.id.startsWith("temp-") &&
+              m.from === "assistant" &&
+              m.content === result.reply,
+          );
+          if (alreadyShown) return prev.filter((m) => m.id !== bubbleId);
+          if (prev.some((m) => m.id === bubbleId)) {
+            return prev.map((m) =>
+              m.id === bubbleId ? { ...m, content: result.reply } : m,
+            );
+          }
+          return [...prev, { from: "assistant", content: result.reply, id: bubbleId }];
+        });
+      } else if (bubbleShown) {
+        setMessages((prev) => prev.filter((m) => m.id !== bubbleId));
+      }
+
+      queryClient.invalidateQueries({ queryKey: ["last-message"] });
+      queryClient.invalidateQueries({
+        queryKey: ["conversationMessages", activeConversationId],
+      });
+      return { ...result, streamed: true };
+    } catch (error) {
+      if (bubbleShown) {
+        setMessages((prev) => prev.filter((m) => m.id !== bubbleId));
+      }
+      if (!(error instanceof StreamingUnavailableError)) throw error;
+      return sendMessageMutation.mutateAsync({
+        workspaceId,
+        conversationId: activeConversationId,
+        message: text,
+      });
+    } finally {
+      setStreamPhase("idle");
+    }
+  };
+
   const handleSendMessage = async (data: ChatInputData) => {
     if (!workspace?.id) return;
 
@@ -227,13 +322,9 @@ export const ChatScreen = () => {
         return;
       }
 
-      const res = await sendMessageMutation.mutateAsync({
-        workspaceId: workspace.id,
-        conversationId,
-        message: text,
-      });
+      const res = await sendAndStreamReply(workspace.id, conversationId, text);
 
-      if (res?.status === "ok" && res.reply) {
+      if (res?.status === "ok" && res.reply && !res.streamed) {
         streamAssistantReply(res.reply);
       } else if (res?.status === "human_takeover") {
         pushMessage(
@@ -340,7 +431,7 @@ export const ChatScreen = () => {
 
         <MessageList messages={messages} />
 
-        {isSendingMessage && !showIdentityForm && !isEscalated && (
+        {showTypingIndicator && !showIdentityForm && !isEscalated && (
           <MessageLoader />
         )}
 

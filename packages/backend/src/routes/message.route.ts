@@ -5,6 +5,7 @@ import {
   getConversationMessagesWithIdentityCheck,
   getLastMessage,
   sendHumanReply,
+  streamMessage,
 } from "../controllers/message.controller";
 import {
   requireWorkspaceAccess,
@@ -30,6 +31,14 @@ route.post(
   requireWorkspacePublic,
   requireWidgetSession,
   createMessage
+);
+// Streaming variant: the reply arrives as Server-Sent Events.
+route.post(
+  "/:workspaceId/conversations/:conversationId/messages/stream",
+  widgetMessageLimiter,
+  requireWorkspacePublic,
+  requireWidgetSession,
+  streamMessage
 );
 route.get(
   "/:workspaceId/conversations/:conversationId/messages",

@@ -162,7 +162,9 @@ async function llmCall(state: GraphState, config?: RunnableConfig) {
     ...state.messages,
   ];
 
-  const response = await getModel().invoke(messages);
+  // Pass the run config so token streaming (streamMode "messages") and
+  // tracing see this model call.
+  const response = await getModel().invoke(messages, config);
 
   response.additional_kwargs = {
     ...(response.additional_kwargs ?? {}),

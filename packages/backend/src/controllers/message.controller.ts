@@ -1,156 +1,139 @@
 import { Request, Response } from "express";
 import { prisma } from "@workspace/db";
 import { getChatbot } from "../config/langgraph";
-import { HumanMessage, AIMessage, BaseMessage } from "@langchain/core/messages";
+import { BaseMessage } from "@langchain/core/messages";
 import { simplifyMessage } from "../utils/messages/simplifyMessages";
 import { appendHumanMessage } from "../utils/messages/appendHumanMessage";
 import { publishConversationEvent } from "../services/conversationEvents.service";
 import { MAX_WIDGET_MESSAGE_LENGTH } from "../constants/limits";
+import { replyToWidgetMessage } from "../services/widgetReply.service";
 
 const isDefined = <T>(value: T | null | undefined): value is T => value != null;
-const isGreeting = (message: string) =>
-  /^(hi|hii|hello|hey|yo|good\s+(morning|afternoon|evening))[\s!.?]*$/i.test(
-    message.trim(),
-  );
+
+type ValidatedWidgetMessage =
+  | { ok: true; message: string; conversation: { id: string; threadId: string; status: string } }
+  | { ok: false; status: number; body: Record<string, string> };
+
+/** Shared checks for the regular and streaming widget message endpoints. */
+const validateWidgetMessage = async (
+  req: Request,
+): Promise<ValidatedWidgetMessage> => {
+  const workspace = req.workspace!;
+  const { conversationId } = req.params;
+  const { message } = req.body ?? {};
+
+  if (!conversationId) {
+    return { ok: false, status: 400, body: { message: "Conversation ID is required" } };
+  }
+  if (typeof message !== "string" || !message.trim()) {
+    return { ok: false, status: 400, body: { message: "Message content is required" } };
+  }
+  if (message.length > MAX_WIDGET_MESSAGE_LENGTH) {
+    return {
+      ok: false,
+      status: 400,
+      body: { message: `Message is too long (max ${MAX_WIDGET_MESSAGE_LENGTH} characters)` },
+    };
+  }
+
+  const conversation = await prisma.conversation.findUnique({
+    where: { id: conversationId },
+  });
+
+  if (!conversation || conversation.workspaceId !== workspace.id) {
+    return {
+      ok: false,
+      status: 404,
+      body: { message: "Conversation not found in this workspace" },
+    };
+  }
+
+  const customer = await prisma.customer.findUnique({
+    where: { id: conversation.customerId, workspaceId: workspace.id },
+  });
+
+  if (customer?.expiresAt && customer.expiresAt < new Date()) {
+    return {
+      ok: false,
+      status: 403,
+      body: { message: "Customer session has expired", status: "expired" },
+    };
+  }
+
+  return { ok: true, message, conversation };
+};
 
 export const createMessage = async (req: Request, res: Response) => {
   try {
-    const workspace = req.workspace!;
-    const { conversationId } = req.params;
-    const { message } = req.body;
-
-    if (!conversationId) {
-      return res.status(400).json({ message: "Conversation ID is required" });
-    }
-    if (typeof message !== "string" || !message.trim()) {
-      return res.status(400).json({ message: "Message content is required" });
-    }
-    if (message.length > MAX_WIDGET_MESSAGE_LENGTH) {
-      return res.status(400).json({
-        message: `Message is too long (max ${MAX_WIDGET_MESSAGE_LENGTH} characters)`,
-      });
+    const validated = await validateWidgetMessage(req);
+    if (!validated.ok) {
+      return res.status(validated.status).json(validated.body);
     }
 
-    const conversation = await prisma.conversation.findUnique({
-      where: { id: conversationId },
+    const result = await replyToWidgetMessage({
+      workspaceId: req.workspace!.id,
+      conversation: validated.conversation,
+      message: validated.message,
     });
 
-    if (!conversation || conversation.workspaceId !== workspace.id) {
-      return res
-        .status(404)
-        .json({ message: "Conversation not found in this workspace" });
-    }
-
-    const customer = await prisma.customer.findUnique({
-      where: { id: conversation.customerId, workspaceId: workspace.id },
+    return res.status(201).json({
+      message:
+        result.status === "human_takeover"
+          ? "Message saved for human support"
+          : "Message processed",
+      reply: result.reply,
+      status: result.status,
     });
-
-    if (customer?.expiresAt && customer.expiresAt < new Date()) {
-      return res
-        .status(403)
-        .json({ message: "Customer session has expired", status: "expired" });
-    }
-
-    const chatbot = await getChatbot();
-
-    const config = {
-      configurable: {
-        thread_id: conversation.threadId,
-        workspaceId: workspace.id,
-        conversationId: conversation.id,
-      },
-    };
-
-    if (conversation.status === "escalated") {
-      await chatbot.updateState(config, {
-        messages: [
-          new HumanMessage({
-            content: message,
-            additional_kwargs: { timestamp: Date.now() },
-          }),
-        ],
-      });
-      publishConversationEvent({ type: "message", conversationId });
-
-      return res.status(201).json({
-        message: "Message saved for human support",
-        reply: null,
-        status: "human_takeover",
-      });
-    }
-
-    let finalState: { messages: BaseMessage[] };
-
-    try {
-      console.time("chatbot.invoke");
-      finalState = await chatbot.invoke(
-        {
-          messages: [
-            new HumanMessage({
-              content: message,
-              additional_kwargs: { timestamp: Date.now() },
-            }),
-          ],
-        },
-        config,
-      );
-      console.timeEnd("chatbot.invoke");
-    } catch (error) {
-      console.timeEnd("chatbot.invoke");
-      console.error("AI response failed:", error);
-
-      const fallbackReply = isGreeting(message)
-        ? "Hello! How can I help you today?"
-        : "I'm having trouble generating an answer right now. Please try again in a moment.";
-
-      await chatbot.updateState(config, {
-        messages: [
-          new HumanMessage({
-            content: message,
-            additional_kwargs: { timestamp: Date.now() },
-          }),
-          new AIMessage({
-            content: fallbackReply,
-            additional_kwargs: { timestamp: Date.now() },
-          }),
-        ],
-      });
-      publishConversationEvent({ type: "message", conversationId });
-
-      return res.status(201).json({
-        message: "Message saved with fallback reply",
-        reply: fallbackReply,
-        status: "ok",
-      });
-    }
-
-    const last = finalState.messages[
-      finalState.messages.length - 1
-    ] as AIMessage;
-
-    let replyText = "";
-    if (typeof last.content === "string") {
-      replyText = last.content;
-    } else if (Array.isArray(last.content)) {
-      replyText = last.content
-        .filter((c: any) => c.type === "text")
-        .map((c: any) => c.text)
-        .join("\n");
-    }
-
-    if (!replyText.trim()) {
-      replyText = isGreeting(message)
-        ? "Hello! How can I help you today?"
-        : "I couldn't generate a specific answer for that yet. Could you share a little more detail?";
-    }
-    publishConversationEvent({ type: "message", conversationId });
-
-    return res
-      .status(201)
-      .json({ message: "Message processed", reply: replyText, status: "ok" });
   } catch (error) {
     console.error("Error processing message:", error);
     return res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+/**
+ * Same as createMessage, but streams the AI's reply as Server-Sent Events:
+ * `token` events carry text as it's written, then one `done` event carries
+ * the final saved reply and status ({ reply, status }), or `error`.
+ */
+export const streamMessage = async (req: Request, res: Response) => {
+  let validated: ValidatedWidgetMessage;
+  try {
+    validated = await validateWidgetMessage(req);
+  } catch (error) {
+    console.error("Error validating streamed message:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+  if (!validated.ok) {
+    return res.status(validated.status).json(validated.body);
+  }
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  // Stop proxies (e.g. Nginx) from buffering the stream.
+  res.setHeader("X-Accel-Buffering", "no");
+  res.status(200);
+  res.flushHeaders?.();
+
+  const send = (event: string, data: unknown) => {
+    if (!res.writableEnded) {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    }
+  };
+
+  try {
+    const result = await replyToWidgetMessage({
+      workspaceId: req.workspace!.id,
+      conversation: validated.conversation,
+      message: validated.message,
+      onToken: (text) => send("token", { text }),
+    });
+    send("done", { reply: result.reply, status: result.status });
+  } catch (error) {
+    console.error("Error streaming message:", error);
+    send("error", { message: "Internal server error" });
+  } finally {
+    res.end();
   }
 };
 
