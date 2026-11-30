@@ -24,8 +24,10 @@ RUN pnpm run db:generate
 # Build the backend
 RUN pnpm run build:backend
 
-# Run as the unprivileged "node" user; it needs to write uploads/
-RUN mkdir -p /src/packages/backend/uploads && chown -R node:node /src/packages/backend/uploads
+# Run as the unprivileged "node" user
+# The node user owns the backend folder: it writes uploads/ and, in dev mode,
+# recompiles into dist/.
+RUN mkdir -p /src/packages/backend/uploads && chown -R node:node /src/packages/backend
 USER node
 
 EXPOSE 8080

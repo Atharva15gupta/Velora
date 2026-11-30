@@ -55,15 +55,17 @@ velora/
 - PNPM >= 10.x
 - Docker (optional, but recommended)
 
-You also need a PostgreSQL database (e.g. Neon) and a Qdrant instance (e.g. Qdrant Cloud); they are not part of the Docker stack.
+Running without Docker, you need your own PostgreSQL database (e.g. Neon) and Qdrant instance (e.g. Qdrant Cloud).
 
 ### Option A: Run with Docker (Recommended)
-The fastest way to spin up the app services (Backend, Web, Widget).
+The fastest way to spin up the entire stack, including local PostgreSQL and Qdrant.
 
 ```bash
 pnpm run docker:dev
 ```
 This automatically starts:
+- PostgreSQL (`localhost:5432`, user/password/database `velora`) and Qdrant (`localhost:6333`), with data kept in Docker volumes
+- A one-off step that applies the Prisma migrations
 - Next.js Web Dashboard (`localhost:3000`)
 - Next.js Embeddable Widget (`localhost:3001`)
 - Node.js API Backend (`localhost:8080`)

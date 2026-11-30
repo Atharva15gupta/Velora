@@ -55,15 +55,70 @@ services:
         - action: rebuild
           path: ./package.json
 
+  # Local PostgreSQL (app data + LangGraph chat threads).
+  postgres:
+    image: postgres:16-alpine
+    container_name: velora-postgres-container
+    environment:
+      POSTGRES_USER: velora
+      POSTGRES_PASSWORD: velora
+      POSTGRES_DB: velora
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U velora -d velora"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Local Qdrant (knowledge-base vectors).
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    container_name: velora-qdrant-container
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
+
+  # Applies Prisma migrations once, before the backend starts.
+  migrate:
+    image: velora-backend:local
+    working_dir: /src/packages/db
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment:
+      DATABASE_URL: postgresql://velora:velora@postgres:5432/velora
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     build:
       context: .
       dockerfile: docker/Dockerfile.backend
+    image: velora-backend:local
     container_name: velora-backend-container
     ports:
-      - "8080:8080" 
+      - "8080:8080"
     env_file:
       - packages/backend/.env
+    # Point the backend at the local databases (overrides values in .env).
+    environment:
+      DATABASE_URL: postgresql://velora:velora@postgres:5432/velora
+      THREADS_DB_URL: postgresql://velora:velora@postgres:5432/velora
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
     develop:
       watch:
@@ -75,3 +130,7 @@ services:
           target: /src/packages/db/prisma
         - action: rebuild
           path: ./package.json
+
+volumes:
+  postgres-data:
+  qdrant-data:
